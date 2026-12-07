@@ -78,6 +78,7 @@ class LocalStore(context: Context) {
     fun getChats(): List<ChatSession> = try {
         val array = JSONArray(prefs.getString("chat_history", "[]") ?: "[]")
         (0 until array.length()).mapNotNull { array.optJSONObject(it)?.toChatSession() }
+            .filter { it.messages.isNotEmpty() }
             .sortedByDescending { it.updatedAt }
     } catch (_: Exception) { emptyList() }
 
