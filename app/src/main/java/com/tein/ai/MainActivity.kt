@@ -663,7 +663,7 @@ private fun Composer(
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 5.dp),
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 var addExpanded by remember { mutableStateOf(false) }
@@ -712,7 +712,7 @@ private fun Composer(
                     }
                 }
                 Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f).defaultMinSize(minHeight = 42.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.weight(1f).height(38.dp), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) {
                         Text(
                             if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
@@ -735,7 +735,7 @@ private fun Composer(
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier.size(40.dp).align(Alignment.CenterVertically).clip(CircleShape)
+                    Modifier.size(38.dp).clip(CircleShape)
                         .background(if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Accent else Color(0xFF45464A))
                         .clickable(enabled = !state.isStreaming) { onSend() },
                     contentAlignment = Alignment.Center
@@ -1023,8 +1023,27 @@ private fun SettingsPage(
 ) {
     var webClientId by remember { mutableStateOf(state.webClientId) }
     var selectedMode by remember { mutableStateOf(state.mode) }
-    var modeMenu by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var activeSection by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+
+    val entries = listOf(
+        "Sesuaikan Tein AI" to "Kepribadian, mode respons, dan skill",
+        "Umum" to "Tema, bahasa, dan tampilan aplikasi",
+        "Penggunaan dan batasan" to "Status kuota dan batas provider AI",
+        "Notifikasi" to "Pengaturan pemberitahuan aplikasi",
+        "Suara" to "Fitur suara dan input audio",
+        "Keselamatan & kesejahteraan" to "Kontrol keamanan pengalaman chat",
+        "Keamanan dan masuk" to "Akun Google dan keamanan akun",
+        "Codex" to "Bantuan coding dan skill developer",
+        "Penyimpanan" to "Data dan ruang yang digunakan",
+        "Pusat privasi" to "Cara data dan API key dikelola",
+        "Riwayat dan data" to "Kelola atau hapus percakapan",
+        "Kontrol iklan" to "Preferensi iklan aplikasi"
+    )
+    val filtered = entries.filter {
+        search.isBlank() || it.first.contains(search, true) || it.second.contains(search, true)
+    }
 
     Scaffold(
         containerColor = Ink,
@@ -1034,101 +1053,260 @@ private fun SettingsPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RoundIcon(Icons.Default.ArrowBack, "Kembali", onBack)
-                Text("Pengaturan", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp))
-                TextButton(onClick = { onWebClient(webClientId); onMode(selectedMode); onBack() }) {
-                    Text("Simpan", color = Accent, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text("Pengaturan", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
+                RoundIcon(Icons.Default.Info, "Tentang Tein AI") { activeSection = "Tentang Tein AI" }
+            }
+        },
+        bottomBar = {
+            Column(
+                Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)
+            ) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Cari pengaturan", color = SubText, fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = SubText) },
+                    trailingIcon = {
+                        if (search.isNotBlank()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Close, "Hapus pencarian", tint = SubText)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText,
+                        unfocusedTextColor = MainText,
+                        focusedBorderColor = Accent,
+                        unfocusedBorderColor = Hairline,
+                        focusedContainerColor = PanelRaised,
+                        unfocusedContainerColor = PanelRaised
+                    )
+                )
             }
         }
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 17.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+                .padding(horizontal = 17.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
-            SettingsGroup {
-                Text("PERSONALISASI", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Mode respons bawaan", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Box {
-                    OutlinedButton(
-                        onClick = { modeMenu = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText)
+            if (search.isBlank()) {
+                SettingsGroup {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(selectedMode.label, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
-                        Icon(Icons.Default.ExpandMore, null)
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).background(PanelRaised),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AccountCircle, null, tint = Accent, modifier = Modifier.size(25.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                state.googleName.ifBlank { "Akun lokal" },
+                                color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                state.googleEmail.ifBlank { "Belum terhubung ke Google" },
+                                color = SubText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = SubText)
                     }
-                    DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }, containerColor = PanelRaised) {
-                        ResponseMode.entries.forEach { mode ->
-                            DropdownMenuItem(text = { Text(mode.label, color = MainText) }, onClick = {
-                                selectedMode = mode
-                                modeMenu = false
-                            })
+                    HorizontalDivider(color = Hairline)
+                    SettingsNavigationRow(Icons.Default.Sync, "Ganti akun", "Hubungkan atau pilih akun Google") {
+                        activeSection = "Keamanan dan masuk"
+                    }
+                }
+            }
+
+            if (filtered.any { it.first == "Sesuaikan Tein AI" }) {
+                SettingsGroup {
+                    filtered.filter { it.first == "Sesuaikan Tein AI" }.forEach {
+                        SettingsNavigationRow(Icons.Default.AutoAwesome, it.first, it.second) {
+                            activeSection = it.first
                         }
                     }
                 }
-                Text("Mode juga bisa diganti langsung dari menu plus di kolom chat.", color = SubText, fontSize = 10.sp)
             }
 
-            SettingsGroup {
-                Text("AKUN GOOGLE", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AccountCircle, null, tint = Accent, modifier = Modifier.size(25.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(state.googleName.ifBlank { "Belum masuk" }, color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(state.googleEmail.ifBlank { "Akun lokal" }, color = SubText, fontSize = 11.sp)
+            val generalItems = filtered.filter { it.first in setOf(
+                "Umum", "Penggunaan dan batasan", "Notifikasi", "Suara",
+                "Keselamatan & kesejahteraan", "Keamanan dan masuk", "Codex",
+                "Penyimpanan", "Pusat privasi", "Riwayat dan data", "Kontrol iklan"
+            ) }
+            if (generalItems.isNotEmpty()) {
+                SettingsGroup {
+                    generalItems.forEachIndexed { index, entry ->
+                        val icon = when (entry.first) {
+                            "Umum" -> Icons.Default.Settings
+                            "Penggunaan dan batasan" -> Icons.Default.DataUsage
+                            "Notifikasi" -> Icons.Default.NotificationsNone
+                            "Suara" -> Icons.Default.GraphicEq
+                            "Keselamatan & kesejahteraan" -> Icons.Default.HealthAndSafety
+                            "Keamanan dan masuk" -> Icons.Default.Lock
+                            "Codex" -> Icons.Default.Code
+                            "Penyimpanan" -> Icons.Default.Storage
+                            "Pusat privasi" -> Icons.Default.Shield
+                            "Riwayat dan data" -> Icons.Default.History
+                            else -> Icons.Default.Campaign
+                        }
+                        SettingsNavigationRow(icon, entry.first, entry.second) {
+                            activeSection = entry.first
+                        }
+                        if (index != generalItems.lastIndex) HorizontalDivider(color = Hairline)
                     }
-                    if (state.googleEmail.isNotBlank()) {
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                Text("Tidak ada pengaturan yang cocok.", color = SubText, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            if (search.isBlank()) {
+                Text(
+                    "Tein AI · 2.3.0 · com.tein.ai",
+                    color = SubText, fontSize = 10.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+    }
+
+    if (activeSection.isNotBlank()) {
+        val title = activeSection
+        AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text(title, color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (title) {
+                        "Sesuaikan Tein AI" -> {
+                            Text("Atur cara Tein AI merespons. Skill tambahan dikelola dari menu Skill & Plugin.", color = SubText, fontSize = 12.sp)
+                            ResponseMode.entries.forEach { mode ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(if (selectedMode == mode) PanelRaised else Color.Transparent)
+                                        .clickable { selectedMode = mode }.padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
+                                        null, tint = if (selectedMode == mode) Accent else SubText
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(mode.label, color = MainText, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                    if (selectedMode == mode) Icon(Icons.Default.Check, null, tint = Accent)
+                                }
+                            }
+                        }
+                        "Umum" -> {
+                            Text("Tampilan saat ini menggunakan tema Black Gray. Pengaturan bahasa mengikuti bahasa percakapan.", color = SubText, fontSize = 12.sp)
+                            Text("Versi aplikasi: 2.3.0", color = MainText, fontSize = 13.sp)
+                        }
+                        "Penggunaan dan batasan" -> {
+                            Text("Batas penggunaan ditentukan oleh akun dan provider, bukan oleh Tein AI.", color = SubText, fontSize = 12.sp)
+                            Text("Gemini: Free Tier tersedia untuk model tertentu; kuota dapat berubah.", color = MainText, fontSize = 12.sp)
+                            Text("Groq: model Free Plan memiliki batas permintaan dan token per model.", color = MainText, fontSize = 12.sp)
+                            Text("OpenRouter: model :free memiliki rate limit. Router openrouter/free hanya memilih model gratis.", color = MainText, fontSize = 12.sp)
+                        }
+                        "Notifikasi" -> {
+                            Text("Notifikasi pesan latar belakang belum tersedia. Chat berjalan saat aplikasi terbuka.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Suara" -> {
+                            Text("Input suara dan percakapan audio belum tersedia pada versi ini.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Keselamatan & kesejahteraan" -> {
+                            Text("Tein AI menggunakan instruksi keselamatan bawaan dan menampilkan peringatan ketika provider mengembalikan error. Pengaturan ini tidak menonaktifkan perlindungan keselamatan.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Keamanan dan masuk" -> {
+                            Text("Akun Google digunakan untuk memilih identitas akun pada perangkat. Versi ini belum menyinkronkan chat ke server.", color = SubText, fontSize = 12.sp)
+                            OutlinedTextField(
+                                value = webClientId,
+                                onValueChange = { webClientId = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Google Web Client ID") },
+                                placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 11.sp) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = MainText, unfocusedTextColor = MainText,
+                                    focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                                )
+                            )
+                            if (state.googleEmail.isNotBlank()) {
+                                Text("Masuk sebagai ${state.googleEmail}", color = Color(0xFF9DD6A7), fontSize = 11.sp)
+                            }
+                        }
+                        "Codex" -> {
+                            Text("Bantuan coding tersedia melalui model AI yang dipilih dan skill Android Kotlin Reviewer di menu Skill & Plugin. Integrasi Codex khusus belum tersedia.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Penyimpanan" -> {
+                            Text("${state.chats.size} percakapan tersimpan secara lokal.", color = MainText, fontSize = 13.sp)
+                            Text("Lampiran biner tidak disimpan permanen di riwayat pada versi ini.", color = SubText, fontSize = 11.sp)
+                            TextButton(onClick = { activeSection = ""; confirmClear = true }) {
+                                Text("Hapus seluruh riwayat", color = Color(0xFFFFA8A8))
+                            }
+                        }
+                        "Pusat privasi" -> {
+                            Text("API key dienkripsi di perangkat menggunakan Android Keystore. Isi pesan dan file yang dikirim akan diteruskan ke provider AI yang kamu pilih untuk diproses.", color = SubText, fontSize = 12.sp)
+                            Text("Riwayat percakapan disimpan lokal dan tidak disinkronkan ke cloud oleh Tein AI.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Riwayat dan data" -> {
+                            Text("Hapus riwayat akan menghapus percakapan lokal dari perangkat ini.", color = SubText, fontSize = 12.sp)
+                            TextButton(onClick = { activeSection = ""; confirmClear = true }) {
+                                Text("Hapus seluruh riwayat", color = Color(0xFFFFA8A8))
+                            }
+                        }
+                        "Kontrol iklan" -> {
+                            Text("Tein AI tidak menampilkan iklan pada versi ini dan tidak memiliki personalisasi iklan.", color = SubText, fontSize = 12.sp)
+                        }
+                        "Tentang Tein AI" -> {
+                            Text("Tein AI 2.3.0", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Package: com.tein.ai", color = SubText, fontSize = 12.sp)
+                            Text("Dibuat menggunakan Kotlin dan Jetpack Compose.", color = SubText, fontSize = 12.sp)
+                        }
+                        else -> Text("Pengaturan ini belum tersedia.", color = SubText, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (title == "Keamanan dan masuk") {
+                    TextButton(onClick = {
+                        onWebClient(webClientId)
+                        if (webClientId.isNotBlank()) onGoogleSignIn(webClientId)
+                    }) {
+                        Text(if (state.googleEmail.isBlank()) "Masuk dengan Google" else "Ganti akun", color = Accent)
+                    }
+                } else {
+                    TextButton(onClick = { onMode(selectedMode); activeSection = "" }) {
+                        Text("Selesai", color = Accent)
+                    }
+                }
+            },
+            dismissButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (title == "Keamanan dan masuk" && state.googleEmail.isNotBlank()) {
                         TextButton(onClick = onGoogleSignOut) { Text("Keluar", color = Color(0xFFFFA8A8)) }
                     }
-                }
-                OutlinedTextField(
-                    value = webClientId,
-                    onValueChange = { webClientId = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Google Web Client ID") },
-                    placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MainText, unfocusedTextColor = MainText,
-                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
-                    )
-                )
-                OutlinedButton(
-                    onClick = { onWebClient(webClientId); onGoogleSignIn(webClientId) },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.Login, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (state.googleEmail.isBlank()) "Masuk dengan Google" else "Pilih akun Google")
+                    TextButton(onClick = { activeSection = "" }) { Text("Tutup", color = SubText) }
                 }
             }
-
-            SettingsGroup {
-                Text("DATA APLIKASI", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Riwayat percakapan", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("${state.chats.size} percakapan tersimpan di perangkat", color = SubText, fontSize = 11.sp)
-                    }
-                    TextButton(onClick = { confirmClear = true }, enabled = state.chats.isNotEmpty()) {
-                        Text("Hapus semua", color = Color(0xFFFFA8A8), fontSize = 11.sp)
-                    }
-                }
-            }
-
-            SettingsGroup {
-                Text("TENTANG", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Tein AI", color = MainText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("Versi 2.1.0 · com.tein.ai", color = SubText, fontSize = 11.sp)
-                Text("API key dienkripsi lokal. Percakapan disimpan di perangkat dan dikirim ke provider yang dipilih saat kamu mengirim pesan.", color = SubText, fontSize = 11.sp, lineHeight = 16.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
+        )
     }
 
     if (confirmClear) {
@@ -1146,6 +1324,28 @@ private fun SettingsPage(
                 TextButton(onClick = { confirmClear = false }) { Text("Batal", color = Accent) }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsNavigationRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MainText, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = SubText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = SubText, modifier = Modifier.size(20.dp))
     }
 }
 
