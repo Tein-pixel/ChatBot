@@ -1,5 +1,6 @@
 package com.tein.ai
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,8 +60,11 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 private val Ink = Color(0xFF08090A)
@@ -134,6 +139,7 @@ private fun ChatScreen(vm: ChatViewModel) {
     var settingsOpen by remember { mutableStateOf(false) }
     var apiManagerOpen by remember { mutableStateOf(false) }
     var skillsOpen by remember { mutableStateOf(false) }
+    var backupOpen by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -145,6 +151,35 @@ private fun ChatScreen(vm: ChatViewModel) {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) cameraUri?.let(vm::addAttachment)
         cameraUri = null
+    }
+    val exportBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val backup = vm.exportChatsJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(backup.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("File tujuan tidak dapat dibuka.")
+                }
+                Toast.makeText(context, "Backup percakapan berhasil disimpan.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Ekspor gagal: ${e.message ?: "kesalahan tidak diketahui"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val backup = withContext(Dispatchers.IO) { readBackupText(context, uri) }
+                val count = vm.importChatsJson(backup)
+                draft = ""
+                Toast.makeText(context, "$count percakapan berhasil diimpor.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Impor gagal: ${e.message ?: "file tidak valid"}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     fun launchCamera() {
@@ -224,6 +259,10 @@ private fun ChatScreen(vm: ChatViewModel) {
                     },
                     onSkills = {
                         skillsOpen = true
+                        scope.launch { drawerState.close() }
+                    },
+                    onBackup = {
+                        backupOpen = true
                         scope.launch { drawerState.close() }
                     },
                     onGoogleSignIn = {
@@ -363,6 +402,22 @@ private fun ChatScreen(vm: ChatViewModel) {
             onDelete = vm::deleteSkill
         )
     }
+
+    if (backupOpen) {
+        BackupDialog(
+            chatsAvailable = state.chats.isNotEmpty(),
+            isStreaming = state.isStreaming,
+            onDismiss = { backupOpen = false },
+            onExport = {
+                backupOpen = false
+                exportBackup.launch("Tein-AI-backup.json")
+            },
+            onImport = {
+                backupOpen = false
+                importBackup.launch(arrayOf("application/json", "text/*", "*/*"))
+            }
+        )
+    }
 }
 
 @Composable
@@ -406,6 +461,7 @@ private fun DrawerPane(
     onManageApi: () -> Unit,
     onSettings: () -> Unit,
     onSkills: () -> Unit,
+    onBackup: () -> Unit,
     onGoogleSignIn: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Panel).padding(horizontal = 13.dp)) {
@@ -420,6 +476,7 @@ private fun DrawerPane(
         DrawerAction(Icons.Default.Extension, "Skill & plugin", onSkills)
         DrawerAction(Icons.Default.Key, "Kelola API & Model", onManageApi)
         DrawerAction(Icons.Default.Settings, "Pengaturan", onSettings)
+        DrawerAction(Icons.Default.ImportExport, "Backup & ekspor", onBackup)
         Spacer(Modifier.height(21.dp))
         HorizontalDivider(color = Hairline)
         Text("Riwayat", color = SubText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -466,6 +523,61 @@ private fun DrawerPane(
             }
         }
     }
+}
+
+@Composable
+private fun BackupDialog(
+    chatsAvailable: Boolean,
+    isStreaming: Boolean,
+    onDismiss: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Backup & ekspor", color = MainText, fontSize = 17.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Ekspor hingga 40 percakapan ke file JSON, atau impor backup Tein AI untuk menggabungkannya dengan riwayat lokal.",
+                    color = MainText, fontSize = 13.sp, lineHeight = 19.sp
+                )
+                Text(
+                    "API key tidak pernah dimasukkan ke backup. Data biner foto dan PDF tidak disertakan; nama lampiran dan teks yang tersimpan tetap ikut.",
+                    color = SubText, fontSize = 11.sp, lineHeight = 16.sp
+                )
+                if (isStreaming) {
+                    Text("Selesaikan respons yang sedang berjalan sebelum mengimpor backup.", color = Color(0xFFFFC078), fontSize = 11.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                TextButton(onClick = onImport, enabled = !isStreaming) { Text("Impor", color = Accent) }
+                TextButton(onClick = onExport, enabled = chatsAvailable) { Text("Ekspor", color = Accent) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup", color = SubText) }
+        }
+    )
+}
+
+private fun readBackupText(context: Context, uri: Uri): String {
+    val output = ByteArrayOutputStream()
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 24 * 1024 * 1024) { "File backup maksimal 24 MB." }
+            output.write(buffer, 0, count)
+        }
+    } ?: throw IllegalStateException("File backup tidak dapat dibaca.")
+    return output.toString("UTF-8")
 }
 
 @Composable
@@ -687,7 +799,7 @@ private fun Composer(
     onCancelEdit: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()
+        Modifier.fillMaxWidth().background(Ink).imePadding().navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 8.dp)
     ) {
         if (state.editingMessageId.isNotBlank()) {

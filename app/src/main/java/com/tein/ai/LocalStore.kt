@@ -107,10 +107,66 @@ class LocalStore(context: Context) {
             .sortedByDescending { it.updatedAt }
     } catch (_: Exception) { emptyList() }
 
-    fun saveChat(chat: ChatSession) {
+    fun exportChatsJson(chats: List<ChatSession> = getChats()): String {
         val array = JSONArray()
-        (getChats().filterNot { it.id == chat.id } + chat)
-            .sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
+        chats.sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
+        return JSONObject()
+            .put("format", "tein-ai-chat-backup")
+            .put("version", 1)
+            .put("exportedAt", System.currentTimeMillis())
+            .put("chats", array)
+            .toString(2)
+    }
+
+    fun importChatsJson(raw: String): Int {
+        require(raw.toByteArray(Charsets.UTF_8).size <= 24 * 1024 * 1024) {
+            "File backup maksimal 24 MB."
+        }
+        val root = JSONObject(raw)
+        require(root.optString("format") == "tein-ai-chat-backup" && root.optInt("version") == 1) {
+            "Format backup tidak dikenali atau versinya tidak didukung."
+        }
+        val array = root.optJSONArray("chats")
+            ?: throw IllegalArgumentException("Backup tidak berisi daftar percakapan.")
+        require(array.length() in 1..100) { "Backup harus berisi 1–100 percakapan." }
+
+        val imported = buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i)
+                    ?: throw IllegalArgumentException("Data percakapan ke-${i + 1} tidak valid.")
+                val chat = item.toChatSession()
+                require(chat.id.isNotBlank() && chat.id.length <= 128) { "ID percakapan tidak valid." }
+                require(chat.title.length <= 256) { "Judul percakapan terlalu panjang." }
+                require(chat.messages.isNotEmpty() && chat.messages.size <= 2000) {
+                    "Jumlah pesan dalam backup tidak valid."
+                }
+                chat.messages.forEach { message ->
+                    require(message.role == "user" || message.role == "assistant") {
+                        "Peran pesan tidak valid dalam backup."
+                    }
+                    require(message.content.length <= 1_000_000) { "Ada pesan yang terlalu besar." }
+                    require(message.attachments.size <= 24) { "Jumlah lampiran tidak valid." }
+                    require(message.attachments.all { it.textContent.length <= 120_000 }) {
+                        "Teks lampiran melebihi batas."
+                    }
+                }
+                add(chat)
+            }
+        }
+
+        val merged = getChats().associateBy { it.id }.toMutableMap()
+        imported.forEach { merged[it.id] = it }
+        persistChats(merged.values.toList())
+        return imported.size
+    }
+
+    fun saveChat(chat: ChatSession) {
+        persistChats(getChats().filterNot { it.id == chat.id } + chat)
+    }
+
+    private fun persistChats(chats: List<ChatSession>) {
+        val array = JSONArray()
+        chats.sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
         prefs.edit().putString("chat_history", array.toString()).apply()
     }
 

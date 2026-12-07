@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
@@ -105,14 +106,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value.chats.firstOrNull { it.id == _state.value.currentChatId }
             ?: ChatSession(id = _state.value.currentChatId.ifBlank { UUID.randomUUID().toString() })
 
-    private fun updateChatMessages(chatId: String, messages: List<ChatMessage>) {
+    private fun updateChatMessages(chatId: String, messages: List<ChatMessage>, persist: Boolean = true) {
         val old = _state.value.chats.firstOrNull { it.id == chatId }
             ?: ChatSession(id = chatId)
         val title = if (old.title == "Percakapan baru") {
             messages.firstOrNull { it.role == "user" }?.content?.take(42)?.ifBlank { old.title } ?: old.title
         } else old.title
         val updated = old.copy(title = title, updatedAt = System.currentTimeMillis(), messages = messages)
-        local.saveChat(updated)
+        if (persist) local.saveChat(updated)
         val chats = (listOf(updated) + _state.value.chats.filterNot { it.id == updated.id })
             .sortedByDescending { it.updatedAt }
         val isCurrent = _state.value.currentChatId.isBlank() || _state.value.currentChatId == chatId
@@ -220,6 +221,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isStreaming = false,
             error = ""
         )
+    }
+
+    suspend fun exportChatsJson(): String = withContext(Dispatchers.IO) {
+        local.exportChatsJson(_state.value.chats)
+    }
+
+    suspend fun importChatsJson(raw: String): Int {
+        check(activeChatStreams.isEmpty()) {
+            "Selesaikan respons yang sedang berjalan sebelum mengimpor backup."
+        }
+        val result = withContext(Dispatchers.IO) {
+            val count = local.importChatsJson(raw)
+            count to local.getChats()
+        }
+        val chats = result.second
+        val current = chats.firstOrNull()
+        _state.value = _state.value.copy(
+            chats = chats,
+            currentChatId = current?.id.orEmpty(),
+            messages = current?.messages.orEmpty(),
+            pendingAttachments = emptyList(),
+            editingMessageId = "",
+            isStreaming = false,
+            fallbackNotice = "",
+            error = ""
+        )
+        return result.first
     }
 
     fun refreshModels(provider: AiProvider, enteredApiKey: String) {
@@ -382,7 +410,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val requestState = _state.value
         val targetChatId = requestState.currentChatId
         activeChatStreams.add(targetChatId)
-        val requestMessages = messages.dropLast(1)
+        val requestMessages = ContextWindowManager.select(messages.dropLast(1))
         val skill = requestState.skills.firstOrNull { it.id == requestState.activeSkillId }
         val requestPrompt = buildString {
             append(requestState.systemPrompt)
@@ -401,6 +429,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         var streamedMessages = messages.toMutableList()
+        var lastPersistAt = 0L
         viewModelScope.launch {
             val failedProviders = mutableSetOf<AiProvider>()
             val attempted = mutableListOf<String>()
@@ -449,7 +478,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 content = accumulated.toString()
                             )
                             if (targetChatId !in invalidatedChatStreams) {
-                                updateChatMessages(targetChatId, streamedMessages)
+                                val now = SystemClock.elapsedRealtime()
+                                val persistNow = now - lastPersistAt >= 650L
+                                updateChatMessages(targetChatId, streamedMessages, persist = persistNow)
+                                if (persistNow) lastPersistAt = now
                             }
                         }
                     }
