@@ -180,6 +180,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             messages = emptyList(),
             pendingAttachments = emptyList(),
             editingMessageId = "",
+            isStreaming = false,
             error = ""
         )
     }
