@@ -179,11 +179,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
                 if (scaled !== bitmap) scaled.recycle()
                 bitmap.recycle()
-                ChatAttachment(name, "image/jpeg", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
+                ChatAttachment(name = name, mimeType = "image/jpeg", base64Data = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
             }
             mime == "application/pdf" -> {
                 require(bytes.size <= 8 * 1024 * 1024) { "PDF maksimal 8 MB." }
-                ChatAttachment(name, mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
+                ChatAttachment(name = name, mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP))
             }
             mime.startsWith("text/") || name.substringAfterLast('.', "").lowercase() in
                 setOf("txt", "md", "markdown", "json", "csv", "xml", "html", "log", "kt", "java", "js", "py", "yaml", "yml") -> {
