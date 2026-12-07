@@ -507,7 +507,11 @@ private fun DrawerPane(
         }
         HorizontalDivider(color = Hairline)
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 7.dp),
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(PanelRaised)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(PanelRaised), contentAlignment = Alignment.Center) {
@@ -798,6 +802,7 @@ private fun Composer(
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit
 ) {
+    var thinkingInfoOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().background(Ink).imePadding().navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 8.dp)
@@ -937,10 +942,41 @@ private fun Composer(
                         }
                     }
                 }
+                IconButton(
+                    onClick = { thinkingInfoOpen = true },
+                    modifier = Modifier.size(27.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = "Informasi mode berpikir",
+                        tint = SubText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                if (state.thinkingEnabled) Text("Analisis mendalam aktif", color = SubText, fontSize = 10.sp)
+                if (state.thinkingEnabled) Text("Respons mendalam aktif", color = SubText, fontSize = 10.sp)
             }
         }
+    }
+    if (thinkingInfoOpen) {
+        AlertDialog(
+            onDismissRequest = { thinkingInfoOpen = false },
+            containerColor = Panel,
+            title = { Text("Mode Berpikir", color = MainText, fontSize = 17.sp) },
+            text = {
+                Text(
+                    "Mode ini meminta respons yang lebih mendalam dan mengaktifkan opsi reasoning yang tersedia pada model/provider yang kompatibel. Hasilnya dapat berbeda menurut model. Mode ini tidak membuka atau menampilkan chain-of-thought internal AI.",
+                    color = MainText,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { thinkingInfoOpen = false }) {
+                    Text("Mengerti", color = Accent)
+                }
+            }
+        )
     }
 }
 
@@ -1341,7 +1377,7 @@ private fun SettingsPage(
                 ) { activeSection = "privacy" }
             }
             Text(
-                "Tein AI · 3.2.1 · com.tein.ai",
+                "Tein AI · 3.2.2 · com.tein.ai",
                 color = SubText, fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1470,7 +1506,7 @@ private fun SettingsPage(
             title = { Text("Tentang Tein AI", color = MainText, fontSize = 17.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tein AI 3.2.1", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tein AI 3.2.2", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Native Android · Kotlin · Jetpack Compose", color = SubText, fontSize = 11.sp)
                     Text("Package: com.tein.ai", color = SubText, fontSize = 11.sp)
                 }

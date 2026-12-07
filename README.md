@@ -1,6 +1,6 @@
 # Tein AI
 
-**Current release: 3.0.0.** Adds OpenAI Responses API support, a refreshed free-model catalog, long-press message actions, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
+**Current release: 3.2.2.** Adds OpenAI Responses API support, a refreshed free-model catalog, long-press message actions, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
 
 
 Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
