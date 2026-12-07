@@ -888,7 +888,7 @@ private fun Composer(
                     }
                 }
                 Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f).height(38.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.weight(1f).heightIn(min = 38.dp, max = 144.dp), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) {
                         Text(
                             if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
@@ -905,8 +905,7 @@ private fun Composer(
                         ),
                         cursorBrush = SolidColor(Accent),
                         maxLines = 6,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() })
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default)
                     )
                 }
                 Spacer(Modifier.width(6.dp))
