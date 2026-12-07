@@ -839,7 +839,7 @@ private fun Composer(
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 5.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 156.dp).padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 var addExpanded by remember { mutableStateOf(false) }
@@ -888,7 +888,10 @@ private fun Composer(
                     }
                 }
                 Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f).heightIn(min = 38.dp, max = 144.dp), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    Modifier.weight(1f).heightIn(min = 38.dp, max = 144.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
                     if (draft.isEmpty()) {
                         Text(
                             if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
@@ -898,7 +901,7 @@ private fun Composer(
                     BasicTextField(
                         value = draft,
                         onValueChange = onDraft,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp, max = 144.dp),
                         enabled = !state.isStreaming,
                         textStyle = androidx.compose.ui.text.TextStyle(
                             color = MainText, fontSize = 15.sp, lineHeight = 22.sp
