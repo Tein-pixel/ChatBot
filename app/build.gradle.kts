@@ -28,6 +28,11 @@ android {
     }
 }
 
+configurations.matching { it.name.contains("RuntimeClasspath") }.configureEach {
+    // Prism4j bundles annotations-java5, which duplicates Android/Kotlin annotations.
+    exclude(group = "org.jetbrains", module = "annotations-java5")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
