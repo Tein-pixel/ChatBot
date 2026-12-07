@@ -312,6 +312,7 @@ private fun ChatScreen(vm: ChatViewModel) {
             onModel = vm::setModel,
             onPrompt = vm::saveSystemPrompt,
             onWebClient = vm::saveWebClientId,
+            onRefreshModels = vm::refreshModels,
             onGoogleSignIn = ::signInGoogle,
             onGoogleSignOut = vm::googleSignOut
         )
@@ -812,6 +813,7 @@ private fun SettingsDialog(
     onModel: (String) -> Unit,
     onPrompt: (String) -> Unit,
     onWebClient: (String) -> Unit,
+    onRefreshModels: (AiProvider, String) -> Unit,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit
 ) {
@@ -823,6 +825,9 @@ private fun SettingsDialog(
     var showKey by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
+    val modelOptions = if (state.availableModelsProvider == provider && state.availableModels.isNotEmpty()) {
+        state.availableModels
+    } else provider.models
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -877,7 +882,25 @@ private fun SettingsDialog(
                         Text("Hapus key", color = Color(0xFFFFAAAA), fontSize = 11.sp)
                     }
                 }
-                Text("MODEL", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("MODEL", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = { onRefreshModels(provider, key) },
+                        enabled = !state.isLoadingModels
+                    ) {
+                        if (state.isLoadingModels) {
+                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                            Spacer(Modifier.width(6.dp))
+                        } else {
+                            Icon(Icons.Default.Refresh, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        Text("Refresh model", fontSize = 11.sp, color = Accent)
+                    }
+                }
+                if (state.modelListError.isNotBlank()) {
+                    Text(state.modelListError, color = Color(0xFFFFC078), fontSize = 10.sp)
+                }
                 Box {
                     OutlinedTextField(
                         value = model, onValueChange = { model = it },
@@ -893,7 +916,7 @@ private fun SettingsDialog(
                         )
                     )
                     DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }, containerColor = PanelRaised) {
-                        provider.models.forEach { m ->
+                        modelOptions.forEach { m ->
                             DropdownMenuItem(text = { Text(m, color = MainText, fontSize = 12.sp) }, onClick = {
                                 model = m; modelMenu = false
                             })
