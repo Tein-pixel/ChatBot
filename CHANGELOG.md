@@ -7,7 +7,7 @@
 **Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
 
 ### Diperbaiki
-- Draft yang belum terkirim sekarang disimpan per ID percakapan, sehingga tidak hilang saat berpindah dari satu chat ke chat lain; draft juga menggunakan saved state Android.
+- Draft yang belum terkirim disimpan per ID percakapan di ViewModel, sehingga tidak hilang saat berpindah chat dan tetap hidup selama ViewModel dipertahankan oleh Android. Teks draft panjang tidak dimasukkan ke SavedState Bundle; draft belum dijanjikan bertahan setelah proses aplikasi dimatikan.
 - Dialog Pengaturan, Kelola API, Skill, Backup, dan URI kamera memakai `rememberSaveable` agar state penting dapat dipulihkan saat Activity dibuat ulang.
 - Provider utama yang dipilih pengguna (termasuk Groq dan OpenAI) kini dipertahankan saat aplikasi dibuka kembali. Status Free Tier hanya membatasi Auto Fallback, bukan pemilihan provider utama.
 - Penghapusan daftar model obsolete yang salah menganggap beberapa model yang masih terdaftar sebagai usang. ID model manual/custom dipertahankan; hanya migrasi alias lama yang diketahui tetap diterapkan.

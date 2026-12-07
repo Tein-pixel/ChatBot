@@ -39,7 +39,8 @@ Pemilih model menyediakan penyegaran katalog dan input ID model manual. Model ya
 - Tinggi editor bertambah mengikuti isi hingga maksimum enam baris (144 dp). Setelah batas tercapai, teks tetap dapat digulir di dalam editor; placeholder dan kursor dimulai sejajar dari bagian atas.
 - Tombol **Enter** menambahkan baris baru; tombol panah adalah satu-satunya aksi kirim.
 - Indentasi dan baris baru pada prompt/kode dipertahankan ketika pesan dikirim.
-- Draft yang belum dikirim dipisahkan per percakapan dan dipertahankan saat berpindah chat; state dialog penting juga dipulihkan melalui saved UI state.
+- Draft yang belum dikirim disimpan per percakapan di ViewModel, sehingga tetap tersedia saat berpindah chat dan Activity dibuat ulang selama ViewModel masih hidup. Draft belum diklaim bertahan setelah proses aplikasi dimatikan.
+- State dialog penting dipulihkan melalui saved UI state.
 - Riwayat percakapan disimpan lokal. Aplikasi membuka obrolan baru saat dijalankan ulang; percakapan lama tetap tersedia di drawer dan dibuka saat dipilih.
 - Pilihan provider utama, termasuk Groq dan OpenAI, dipertahankan saat aplikasi dibuka ulang. Pembatasan provider Free Tier hanya berlaku untuk rute Auto Fallback, bukan pemilihan provider utama.
 - Pesan pengguna dapat diedit; pesan/jawaban dapat disalin. Tersedia penghapusan percakapan dan penghapusan seluruh riwayat.
