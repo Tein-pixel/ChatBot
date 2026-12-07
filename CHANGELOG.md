@@ -6,7 +6,7 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 
 **Status:** versi aplikasi saat ini  
 **versionCode:** 14  
-**Build APK terbaru yang berhasil:** GitHub Actions [#110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
+**Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** GitHub Actions [#110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
 
 ### Ditambahkan
 - DeepSeek V4.1 Flash 1017 ke katalog OpenRouter menggunakan ID model berbayar `deepseek/deepseek-v4.1-flash-1017`. Model ini tetap dapat dipilih manual, tetapi tidak dimasukkan ke Auto Fallback gratis.
