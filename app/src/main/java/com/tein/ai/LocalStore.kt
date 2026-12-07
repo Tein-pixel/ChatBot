@@ -22,15 +22,15 @@ class LocalStore(context: Context) {
             val array = JSONArray(stored)
             val ids = (0 until array.length()).map { array.optString(it) }
             val validIds = FallbackTarget.defaults.map { it.id }
-            (ids.filter { it in validIds } + validIds.filterNot { it in ids }).distinct()
+            (ids.filter { it in validIds } + validIds.filterNot { it in ids }).distinct().take(12)
         } catch (_: Exception) {
-            FallbackTarget.defaults.map { it.id }
+            FallbackTarget.defaults.take(12).map { it.id }
         }
     }
 
     fun setFallbackOrder(value: List<String>) {
         val validIds = FallbackTarget.defaults.map { it.id }
-        val normalized = (value.filter { it in validIds } + validIds.filterNot { it in value }).distinct()
+        val normalized = (value.filter { it in validIds } + validIds.filterNot { it in value }).distinct().take(12)
         val array = JSONArray()
         normalized.forEach { array.put(it) }
         prefs.edit().putString("auto_fallback_order", array.toString()).apply()
