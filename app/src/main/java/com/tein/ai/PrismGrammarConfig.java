@@ -6,7 +6,7 @@ import io.noties.prism4j.annotations.PrismBundle;
  * Bundles the languages commonly used in AI-generated code blocks.
  */
 @PrismBundle(
-    includes = {
+    include = {
         "clike",
         "python",
         "java",
@@ -17,7 +17,6 @@ import io.noties.prism4j.annotations.PrismBundle;
         "json",
         "yaml",
         "sql",
-        "bash"
     },
     grammarLocatorClassName = "com.tein.ai.GeneratedGrammarLocator"
 )
