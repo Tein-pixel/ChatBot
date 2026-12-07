@@ -444,7 +444,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: Exception) {
                     lastFailure = e
                     if (!requestState.autoFallbackEnabled || !isFallbackEligible(e)) break
-                    if (e is ProviderApiException && e.statusCode in setOf(401, 402, 403, 429)) {
+                    if (e is ProviderApiException && e.statusCode in setOf(401, 402, 403)) {
                         failedProviders.add(provider)
                     }
                     if (index == candidates.lastIndex) break
