@@ -373,7 +373,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendMessage(rawText: String) {
-        val text = rawText.trim()
+        // Preserve leading indentation and internal/trailing line breaks in prompts and code.
+        val text = rawText.trimEnd()
         val current = _state.value
         if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return
 
