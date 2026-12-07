@@ -274,8 +274,10 @@ private fun ChatScreen(vm: ChatViewModel) {
                         onDraft = { draft = it },
                         state = state,
                         onSend = {
+                            val canAttempt = state.hasApiKey ||
+                                (state.autoFallbackEnabled && state.configuredProviders.isNotEmpty())
                             vm.sendMessage(draft)
-                            draft = ""
+                            if (canAttempt) draft = ""
                         },
                         onCamera = ::launchCamera,
                         onPhoto = { photoPicker.launch("image/*") },
@@ -298,7 +300,11 @@ private fun ChatScreen(vm: ChatViewModel) {
                                 .clip(RoundedCornerShape(11.dp)).background(PanelRaised).padding(9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                            if (state.isStreaming) {
+                                CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                            } else {
+                                Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF9DD6A7), modifier = Modifier.size(15.dp))
+                            }
                             Spacer(Modifier.width(8.dp))
                             Text(state.fallbackNotice, color = MainText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         }
