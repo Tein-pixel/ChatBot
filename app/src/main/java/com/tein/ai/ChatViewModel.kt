@@ -142,6 +142,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(mode = value)
     }
 
+    fun clearAllChats() {
+        local.clearChats()
+        _state.value = _state.value.copy(
+            chats = emptyList(),
+            currentChatId = "",
+            messages = emptyList(),
+            pendingAttachments = emptyList(),
+            editingMessageId = "",
+            error = ""
+        )
+    }
+
     fun refreshModels(provider: AiProvider, enteredApiKey: String) {
         val key = enteredApiKey.trim().ifBlank { secrets.read(provider).orEmpty() }
         if (key.isBlank()) {
