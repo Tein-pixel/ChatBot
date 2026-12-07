@@ -58,7 +58,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun initialState(): ChatUiState {
         val saved = local.getChats()
         val current = saved.firstOrNull()
-        val provider = local.getProvider()
+        val savedProvider = local.getProvider()
+        val provider = if (savedProvider.freeFallbackAllowed) savedProvider else AiProvider.GEMINI
+        if (provider != savedProvider) {
+            local.setProvider(provider)
+            local.setModel(provider.defaultModel)
+        }
         return ChatUiState(
             chats = saved,
             currentChatId = current?.id.orEmpty(),
@@ -330,6 +335,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val parts = id.split("|", limit = 2)
                 if (parts.size != 2) return@mapNotNull null
                 val provider = AiProvider.fromId(parts[0])
+                if (!provider.freeFallbackAllowed) return@mapNotNull null
                 val key = secrets.read(provider).orEmpty()
                 if (key.isBlank()) return@mapNotNull null
                 val target = FallbackTarget.defaults.firstOrNull { it.id == id } ?: return@mapNotNull null
