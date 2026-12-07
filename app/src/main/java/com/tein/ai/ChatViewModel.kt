@@ -1,0 +1,318 @@
+package com.tein.ai
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import android.app.Application
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+data class ChatUiState(
+    val chats: List<ChatSession> = emptyList(),
+    val currentChatId: String = "",
+    val messages: List<ChatMessage> = emptyList(),
+    val provider: AiProvider = AiProvider.GEMINI,
+    val model: String = AiProvider.GEMINI.defaultModel,
+    val mode: ResponseMode = ResponseMode.BALANCED,
+    val pendingAttachments: List<ChatAttachment> = emptyList(),
+    val isStreaming: Boolean = false,
+    val error: String = "",
+    val editingMessageId: String = "",
+    val hasApiKey: Boolean = false,
+    val skills: List<PromptSkill> = emptyList(),
+    val activeSkillId: String = "",
+    val systemPrompt: String = "",
+    val webClientId: String = "",
+    val googleName: String = "",
+    val googleEmail: String = ""
+)
+
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
+    private val local = LocalStore(application)
+    private val secrets = SecureKeyStore(application)
+    private val api = AiProviderClient()
+    private val _state = MutableStateFlow(initialState())
+    val state: StateFlow<ChatUiState> = _state.asStateFlow()
+
+    private fun initialState(): ChatUiState {
+        val saved = local.getChats()
+        val current = saved.firstOrNull() ?: ChatSession()
+        if (saved.isEmpty()) local.saveChat(current)
+        val provider = local.getProvider()
+        return ChatUiState(
+            chats = if (saved.isEmpty()) listOf(current) else saved,
+            currentChatId = current.id,
+            messages = current.messages,
+            provider = provider,
+            model = local.getModel().ifBlank { provider.defaultModel },
+            mode = local.getMode(),
+            hasApiKey = secrets.has(provider),
+            skills = local.getSkills(),
+            activeSkillId = local.getActiveSkillId(),
+            systemPrompt = local.getSystemPrompt(),
+            webClientId = local.getWebClientId(),
+            googleName = local.getAccountName(),
+            googleEmail = local.getAccountEmail()
+        )
+    }
+
+    private fun currentSession(): ChatSession =
+        _state.value.chats.firstOrNull { it.id == _state.value.currentChatId }
+            ?: ChatSession(id = _state.value.currentChatId.ifBlank { UUID.randomUUID().toString() })
+
+    private fun updateMessages(messages: List<ChatMessage>) {
+        val old = currentSession()
+        val title = if (old.title == "Percakapan baru") {
+            messages.firstOrNull { it.role == "user" }?.content?.take(42)?.ifBlank { old.title } ?: old.title
+        } else old.title
+        val updated = old.copy(title = title, updatedAt = System.currentTimeMillis(), messages = messages)
+        local.saveChat(updated)
+        val chats = (listOf(updated) + _state.value.chats.filterNot { it.id == updated.id })
+            .sortedByDescending { it.updatedAt }
+        _state.value = _state.value.copy(chats = chats, messages = messages)
+    }
+
+    fun newChat() {
+        val chat = ChatSession()
+        local.saveChat(chat)
+        _state.value = _state.value.copy(
+            chats = listOf(chat) + _state.value.chats,
+            currentChatId = chat.id,
+            messages = emptyList(),
+            pendingAttachments = emptyList(),
+            editingMessageId = "",
+            error = ""
+        )
+    }
+
+    fun loadChat(id: String) {
+        val chat = _state.value.chats.firstOrNull { it.id == id } ?: return
+        _state.value = _state.value.copy(
+            currentChatId = chat.id,
+            messages = chat.messages,
+            pendingAttachments = emptyList(),
+            editingMessageId = "",
+            error = ""
+        )
+    }
+
+    fun deleteChat(id: String) {
+        local.deleteChat(id)
+        val remaining = _state.value.chats.filterNot { it.id == id }
+        val next = remaining.firstOrNull() ?: ChatSession().also { local.saveChat(it) }
+        val wasCurrent = _state.value.currentChatId == id
+        _state.value = _state.value.copy(
+            chats = if (remaining.isEmpty()) listOf(next) else remaining,
+            currentChatId = if (wasCurrent) next.id else _state.value.currentChatId,
+            messages = if (wasCurrent) next.messages else _state.value.messages
+        )
+    }
+
+    fun setProvider(provider: AiProvider) {
+        local.setProvider(provider)
+        val model = if (_state.value.provider == provider) _state.value.model else provider.defaultModel
+        local.setModel(model)
+        _state.value = _state.value.copy(
+            provider = provider, model = model, hasApiKey = secrets.has(provider), error = ""
+        )
+    }
+
+    fun setModel(value: String) {
+        local.setModel(value)
+        _state.value = _state.value.copy(model = value.trim())
+    }
+
+    fun setMode(value: ResponseMode) {
+        local.setMode(value)
+        _state.value = _state.value.copy(mode = value)
+    }
+
+    fun saveApiKey(value: String) {
+        secrets.save(_state.value.provider, value)
+        _state.value = _state.value.copy(hasApiKey = secrets.has(_state.value.provider), error = "")
+    }
+
+    fun addAttachment(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val attachment = withContext(Dispatchers.IO) { readAttachment(uri) }
+                _state.value = _state.value.copy(
+                    pendingAttachments = _state.value.pendingAttachments + attachment, error = ""
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message ?: "File tidak dapat dibaca.")
+            }
+        }
+    }
+
+    private fun readAttachment(uri: Uri): ChatAttachment {
+        val context = getApplication<Application>()
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        var name = "lampiran"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+        }
+        val bytes = resolver.openInputStream(uri)?.use {
+            val data = it.readBytes()
+            require(data.size <= 12 * 1024 * 1024) { "Ukuran file maksimal 12 MB." }
+            data
+        } ?: throw IllegalArgumentException("File tidak dapat dibuka.")
+
+        return when {
+            mime.startsWith("image/") -> {
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalArgumentException("Format gambar tidak didukung.")
+                val scaled = scaleBitmap(bitmap, 1400)
+                val output = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+                ChatAttachment(name, "image/jpeg", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
+            }
+            mime == "application/pdf" -> {
+                require(bytes.size <= 8 * 1024 * 1024) { "PDF maksimal 8 MB." }
+                ChatAttachment(name, mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
+            }
+            mime.startsWith("text/") || name.substringAfterLast('.', "").lowercase() in
+                setOf("txt", "md", "markdown", "json", "csv", "xml", "html", "log", "kt", "java", "js", "py", "yaml", "yml") -> {
+                ChatAttachment(name, mime, textContent = String(bytes, Charsets.UTF_8).take(120_000))
+            }
+            else -> throw IllegalArgumentException("Format belum didukung. Gunakan gambar, PDF, atau file teks.")
+        }
+    }
+
+    private fun scaleBitmap(source: Bitmap, maxSize: Int): Bitmap {
+        val longest = maxOf(source.width, source.height)
+        if (longest <= maxSize) return source
+        val scale = maxSize.toFloat() / longest
+        return Bitmap.createScaledBitmap(
+            source, (source.width * scale).toInt().coerceAtLeast(1),
+            (source.height * scale).toInt().coerceAtLeast(1), true
+        )
+    }
+
+    fun removeAttachment(id: String) {
+        _state.value = _state.value.copy(pendingAttachments = _state.value.pendingAttachments.filterNot { it.id == id })
+    }
+
+    fun editMessage(message: ChatMessage) {
+        _state.value = _state.value.copy(editingMessageId = message.id, pendingAttachments = message.attachments, error = "")
+    }
+
+    fun cancelEdit() {
+        _state.value = _state.value.copy(editingMessageId = "", pendingAttachments = emptyList())
+    }
+
+    fun sendMessage(rawText: String) {
+        val text = rawText.trim()
+        val current = _state.value
+        if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return
+        if (!current.hasApiKey) {
+            _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} melalui Pengaturan terlebih dahulu.")
+            return
+        }
+
+        val messages = current.messages.toMutableList()
+        val editIndex = messages.indexOfFirst { it.id == current.editingMessageId && it.role == "user" }
+        val userMessage = ChatMessage(
+            id = if (editIndex >= 0) messages[editIndex].id else UUID.randomUUID().toString(),
+            role = "user", content = text, attachments = current.pendingAttachments
+        )
+        if (editIndex >= 0) {
+            while (messages.size > editIndex) messages.removeAt(messages.lastIndex)
+        }
+        messages.add(userMessage)
+        messages.add(ChatMessage(role = "assistant", content = ""))
+        _state.value = current.copy(
+            messages = messages, pendingAttachments = emptyList(), editingMessageId = "",
+            isStreaming = true, error = ""
+        )
+        updateMessages(messages)
+
+        viewModelScope.launch {
+            try {
+                val snapshot = _state.value
+                val skill = snapshot.skills.firstOrNull { it.id == snapshot.activeSkillId }
+                val prompt = buildString {
+                    append(snapshot.systemPrompt)
+                    if (skill != null) append("\n\nSkill aktif: ").append(skill.name)
+                        .append("\n").append(skill.instructions)
+                }
+                val answer = api.stream(
+                    provider = snapshot.provider,
+                    apiKey = secrets.read(snapshot.provider).orEmpty(),
+                    model = snapshot.model,
+                    messages = _state.value.messages.dropLast(1),
+                    systemPrompt = prompt,
+                    mode = snapshot.mode
+                ) { delta ->
+                    val latest = _state.value.messages.toMutableList()
+                    val index = latest.indexOfLast { it.role == "assistant" }
+                    if (index >= 0) {
+                        latest[index] = latest[index].copy(content = latest[index].content + delta)
+                        _state.value = _state.value.copy(messages = latest)
+                    }
+                }
+                val latest = _state.value.messages.toMutableList()
+                val index = latest.indexOfLast { it.role == "assistant" }
+                if (index >= 0) latest[index] = latest[index].copy(content = answer)
+                _state.value = _state.value.copy(messages = latest, isStreaming = false)
+                updateMessages(latest)
+            } catch (e: Exception) {
+                val latest = _state.value.messages.toMutableList()
+                val index = latest.indexOfLast { it.role == "assistant" }
+                if (index >= 0 && latest[index].content.isBlank()) latest.removeAt(index)
+                _state.value = _state.value.copy(
+                    messages = latest, isStreaming = false,
+                    error = e.message ?: "Terjadi kesalahan saat menghubungi AI."
+                )
+                updateMessages(latest)
+            }
+        }
+    }
+
+    fun saveSystemPrompt(value: String) {
+        local.setSystemPrompt(value)
+        _state.value = _state.value.copy(systemPrompt = value)
+    }
+    fun saveWebClientId(value: String) {
+        local.setWebClientId(value)
+        _state.value = _state.value.copy(webClientId = value)
+    }
+    fun saveSkill(name: String, instructions: String) {
+        if (name.isBlank() || instructions.isBlank()) return
+        val skill = PromptSkill(name = name.trim(), instructions = instructions.trim())
+        local.saveSkill(skill)
+        local.setActiveSkillId(skill.id)
+        _state.value = _state.value.copy(skills = local.getSkills(), activeSkillId = skill.id)
+    }
+    fun setActiveSkill(id: String) {
+        local.setActiveSkillId(id)
+        _state.value = _state.value.copy(activeSkillId = id)
+    }
+    fun deleteSkill(id: String) {
+        local.deleteSkill(id)
+        _state.value = _state.value.copy(skills = local.getSkills(), activeSkillId = local.getActiveSkillId())
+    }
+    fun onGoogleSignedIn(name: String, email: String) {
+        local.setGoogleAccount(name, email)
+        _state.value = _state.value.copy(googleName = name, googleEmail = email)
+    }
+    fun googleSignOut() {
+        local.clearGoogleAccount()
+        _state.value = _state.value.copy(googleName = "", googleEmail = "")
+    }
+    fun clearError() { _state.value = _state.value.copy(error = "") }
+}

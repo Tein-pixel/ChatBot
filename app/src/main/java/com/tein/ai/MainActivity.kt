@@ -1,0 +1,1020 @@
+package com.tein.ai
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+private val Ink = Color(0xFF111214)
+private val Panel = Color(0xFF202124)
+private val PanelRaised = Color(0xFF292A2E)
+private val Hairline = Color(0xFF393A3F)
+private val MainText = Color(0xFFF2F2F3)
+private val SubText = Color(0xFFA5A6AA)
+private val Accent = Color(0xFFB7C9F5)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(17, 18, 20)
+        window.navigationBarColor = android.graphics.Color.rgb(17, 18, 20)
+        window.decorView.systemUiVisibility = 0
+        setContent {
+            TeinTheme {
+                val vm: ChatViewModel = viewModel()
+                var showSplash by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) { delay(850); showSplash = false }
+                AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
+                    SplashScreen()
+                }
+                if (!showSplash) ChatScreen(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeinTheme(content: @Composable () -> Unit) {
+    val scheme = darkColorScheme(
+        primary = Accent,
+        onPrimary = Color(0xFF11151D),
+        secondary = Color(0xFFB9C5D9),
+        background = Ink,
+        surface = Panel,
+        onSurface = MainText,
+        onBackground = MainText,
+        surfaceVariant = PanelRaised,
+        onSurfaceVariant = SubText,
+        outline = Hairline
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+@Composable
+private fun SplashScreen() {
+    Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(76.dp).clip(RoundedCornerShape(26.dp)).background(PanelRaised),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✳", color = Accent, fontSize = 42.sp)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Tein AI", color = MainText, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text("Your AI workspace", color = SubText, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun ChatScreen(vm: ChatViewModel) {
+    val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val clipboard = LocalClipboardManager.current
+    var draft by remember(state.currentChatId) { mutableStateOf("") }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var skillsOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.addAttachment(uri)
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.addAttachment(uri)
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) cameraUri?.let(vm::addAttachment)
+        cameraUri = null
+    }
+
+    fun launchCamera() {
+        try {
+            val file = File.createTempFile("tein_camera_", ".jpg", context.cacheDir)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraUri = uri
+            camera.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "Kamera tidak dapat dibuka: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun signInGoogle() {
+        if (state.webClientId.isBlank()) {
+            Toast.makeText(context, "Simpan Google Web Client ID di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        scope.launch {
+            try {
+                val option = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(state.webClientId.trim())
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val result = CredentialManager.create(context).getCredential(context, request)
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val google = GoogleIdTokenCredential.createFrom(credential.data)
+                    vm.onGoogleSignedIn(google.displayName.orEmpty(), google.id)
+                    Toast.makeText(context, "Akun Google tersambung.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Jenis kredensial Google tidak dikenali.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Login Google gagal: ${e.message ?: "coba lagi"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        scrimColor = Color.Black.copy(alpha = 0.58f),
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.width(304.dp).fillMaxHeight(),
+                drawerContainerColor = Panel,
+                drawerContentColor = MainText,
+                drawerShape = RoundedCornerShape(topEnd = 0.dp, bottomEnd = 0.dp)
+            ) {
+                DrawerPane(
+                    state = state,
+                    onNewChat = {
+                        vm.newChat()
+                        draft = ""
+                        scope.launch { drawerState.close() }
+                    },
+                    onSelectChat = { id ->
+                        vm.loadChat(id)
+                        draft = ""
+                        scope.launch { drawerState.close() }
+                    },
+                    onDeleteChat = vm::deleteChat,
+                    onSettings = {
+                        settingsOpen = true
+                        scope.launch { drawerState.close() }
+                    },
+                    onSkills = {
+                        skillsOpen = true
+                        scope.launch { drawerState.close() }
+                    }
+                )
+            }
+        }
+    ) {
+        Scaffold(
+            containerColor = Ink,
+            topBar = {
+                HeaderBar(
+                    title = state.provider.label,
+                    model = state.model,
+                    onMenu = { scope.launch { drawerState.open() } },
+                    onNew = { vm.newChat(); draft = "" },
+                    onSettings = { settingsOpen = true }
+                )
+            },
+            bottomBar = {
+                Composer(
+                    draft = draft,
+                    onDraft = { draft = it },
+                    state = state,
+                    onSend = {
+                        vm.sendMessage(draft)
+                        draft = ""
+                    },
+                    onAddMenu = { menuOpen = true },
+                    onCamera = ::launchCamera,
+                    onPhoto = { photoPicker.launch("image/*") },
+                    onFile = { documentPicker.launch(arrayOf("*/*")) },
+                    onSkill = { skillsOpen = true },
+                    onMode = vm::setMode,
+                    onRemoveAttachment = vm::removeAttachment,
+                    onCancelEdit = vm::cancelEdit
+                )
+            }
+        ) { padding ->
+            val listState = rememberLazyListState()
+            LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
+                if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
+            }
+            Column(
+                Modifier.fillMaxSize().padding(padding).background(Ink)
+            ) {
+                if (state.error.isNotBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(Color(0xFF3A2929))
+                            .clickable { vm.clearError() }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFB7B7), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text(state.error, color = Color(0xFFFFD6D6), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.Close, "Tutup", tint = SubText, modifier = Modifier.size(17.dp))
+                    }
+                }
+                if (state.messages.isEmpty()) {
+                    WelcomePane(
+                        modifier = Modifier.weight(1f),
+                        onSuggestion = { draft = it }
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 17.dp, end = 17.dp, top = 18.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(21.dp)
+                    ) {
+                        items(state.messages, key = { it.id }) { message ->
+                            MessageRow(
+                                message = message,
+                                streaming = state.isStreaming && message == state.messages.lastOrNull(),
+                                onCopy = { clipboard.setText(AnnotatedString(message.content)) },
+                                onEdit = {
+                                    draft = message.content
+                                    vm.editMessage(message)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (settingsOpen) {
+        SettingsDialog(
+            state = state,
+            onDismiss = { settingsOpen = false },
+            onProvider = vm::setProvider,
+            onSaveKey = vm::saveApiKey,
+            onDeleteKey = { vm.saveApiKey("") },
+            onModel = vm::setModel,
+            onPrompt = vm::saveSystemPrompt,
+            onWebClient = vm::saveWebClientId,
+            onGoogleSignIn = ::signInGoogle,
+            onGoogleSignOut = vm::googleSignOut
+        )
+    }
+    if (skillsOpen) {
+        SkillsDialog(
+            skills = state.skills,
+            activeId = state.activeSkillId,
+            onDismiss = { skillsOpen = false },
+            onSave = vm::saveSkill,
+            onSelect = vm::setActiveSkill,
+            onDelete = vm::deleteSkill
+        )
+    }
+    if (menuOpen) {
+        // The quick-action sheet mirrors ChatGPT's plus menu.
+        QuickActionsDialog(
+            onDismiss = { menuOpen = false },
+            onCamera = { menuOpen = false; launchCamera() },
+            onPhoto = { menuOpen = false; photoPicker.launch("image/*") },
+            onFile = { menuOpen = false; documentPicker.launch(arrayOf("*/*")) },
+            onSkill = { menuOpen = false; skillsOpen = true },
+            mode = state.mode,
+            onMode = { vm.setMode(it); menuOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun HeaderBar(
+    title: String, model: String,
+    onMenu: () -> Unit, onNew: () -> Unit, onSettings: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().background(Ink).statusBarsPadding().height(58.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RoundIcon(Icons.Default.Menu, "Menu", onMenu)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Tein AI", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("$title · $model", color = SubText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        RoundIcon(Icons.Default.EditSquare, "Obrolan baru", onNew)
+        Spacer(Modifier.width(7.dp))
+        RoundIcon(Icons.Default.MoreHoriz, "Pengaturan", onSettings)
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = MainText, modifier = Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun DrawerPane(
+    state: ChatUiState,
+    onNewChat: () -> Unit,
+    onSelectChat: (String) -> Unit,
+    onDeleteChat: (String) -> Unit,
+    onSettings: () -> Unit,
+    onSkills: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Panel).padding(horizontal = 13.dp)) {
+        Spacer(Modifier.height(17.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Tein AI", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MainText, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.Search, "Cari obrolan", tint = SubText, modifier = Modifier.size(22.dp))
+        }
+        DrawerAction(Icons.Default.EditSquare, "Obrolan baru", onNewChat)
+        DrawerAction(Icons.Default.Extension, "Skill & plugin", onSkills)
+        DrawerAction(Icons.Default.Tune, "Pengaturan", onSettings)
+        Spacer(Modifier.height(21.dp))
+        HorizontalDivider(color = Hairline)
+        Text("Riwayat", color = SubText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 10.dp, top = 17.dp, bottom = 8.dp))
+        if (state.chats.isEmpty()) {
+            Text("Belum ada percakapan", color = SubText, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+        } else {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(state.chats, key = { it.id }) { chat ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (chat.id == state.currentChatId) PanelRaised else Color.Transparent)
+                            .clickable { onSelectChat(chat.id) }
+                            .padding(start = 10.dp, end = 3.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.ChatBubbleOutline, null, tint = SubText, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(chat.title, color = MainText, fontSize = 13.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onDeleteChat(chat.id) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Close, "Hapus", tint = SubText, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = Hairline)
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 15.dp, horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(PanelRaised), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AccountCircle, null, tint = Accent)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(state.googleName.ifBlank { "Akun lokal" }, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(state.googleEmail.ifBlank { "Sambungkan Google" }, color = SubText, fontSize = 11.sp, maxLines = 1)
+            }
+            Icon(Icons.Default.Settings, null, tint = SubText, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun DrawerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MainText, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(13.dp))
+        Text(label, color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun WelcomePane(modifier: Modifier = Modifier, onSuggestion: (String) -> Unit) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 26.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(PanelRaised),
+            contentAlignment = Alignment.Center
+        ) { Text("✳", color = Accent, fontSize = 27.sp) }
+        Spacer(Modifier.height(18.dp))
+        Text("Apa yang ingin kamu lakukan?", color = MainText, fontSize = 25.sp, lineHeight = 32.sp,
+            fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text("Tanyakan apa saja, unggah file, atau mulai dengan salah satu ide berikut.",
+            color = SubText, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(25.dp))
+        SuggestionCard(Icons.Default.Lightbulb, "Jelaskan sesuatu", "Buat konsep rumit jadi mudah dipahami") {
+            onSuggestion("Jelaskan konsep ini dengan bahasa sederhana: ")
+        }
+        SuggestionCard(Icons.Default.Code, "Bantu coding", "Analisis, tulis, atau perbaiki kode") {
+            onSuggestion("Bantu saya menganalisis kode berikut:\n")
+        }
+        SuggestionCard(Icons.Default.EditNote, "Tulis sesuatu", "Susun ide menjadi tulisan yang rapi") {
+            onSuggestion("Bantu saya menyusun tulisan tentang ")
+        }
+    }
+}
+
+@Composable
+private fun SuggestionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String, subtitle: String, onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(15.dp))
+            .border(1.dp, Hairline, RoundedCornerShape(15.dp)).clickable(onClick = onClick)
+            .padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = SubText, fontSize = 11.sp)
+        }
+        Icon(Icons.Default.ArrowForward, null, tint = SubText, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun MessageRow(
+    message: ChatMessage,
+    streaming: Boolean,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit
+) {
+    if (message.role == "user") {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            Column(
+                Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(22.dp))
+                    .background(PanelRaised).padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                if (message.content.isNotBlank()) Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+                if (message.attachments.isNotEmpty()) {
+                    Spacer(Modifier.height(7.dp))
+                    message.attachments.forEach { attachment ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                            Icon(
+                                if (attachment.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.AttachFile,
+                                null, tint = Accent, modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(attachment.name, color = SubText, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 3.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                TinyAction(Icons.Default.Edit, "Edit pesan", onEdit)
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.padding(top = 2.dp).size(27.dp).clip(CircleShape).background(PanelRaised),
+                contentAlignment = Alignment.Center
+            ) { Text("✳", color = Accent, fontSize = 15.sp) }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                if (message.content.isBlank() && streaming) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text("Sedang berpikir…", color = SubText, fontSize = 13.sp)
+                    }
+                } else {
+                    SelectionContainer {
+                        Text(
+                            text = markdownLite(message.content),
+                            color = MainText, fontSize = 15.sp, lineHeight = 24.sp
+                        )
+                    }
+                }
+                if (message.content.isNotBlank()) {
+                    Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TinyAction(Icons.Default.ContentCopy, "Salin jawaban", onCopy)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TinyAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String, onClick: () -> Unit
+) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, label, tint = SubText, modifier = Modifier.size(14.dp))
+    }
+}
+
+private fun markdownLite(source: String): AnnotatedString {
+    val token = Regex("\\*\\*.+?\\*\\*|`[^`]+`")
+    return buildAnnotatedString {
+        var cursor = 0
+        token.findAll(source).forEach { match ->
+            append(source.substring(cursor, match.range.first))
+            val value = match.value
+            if (value.startsWith("**")) {
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                append(value.removePrefix("**").removeSuffix("**"))
+                pop()
+            } else {
+                pushStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = PanelRaised, color = Accent))
+                append(value.removeSurrounding("`"))
+                pop()
+            }
+            cursor = match.range.last + 1
+        }
+        append(source.substring(cursor))
+    }
+}
+
+@Composable
+private fun Composer(
+    draft: String,
+    onDraft: (String) -> Unit,
+    state: ChatUiState,
+    onSend: () -> Unit,
+    onAddMenu: () -> Unit,
+    onCamera: () -> Unit,
+    onPhoto: () -> Unit,
+    onFile: () -> Unit,
+    onSkill: () -> Unit,
+    onMode: (ResponseMode) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onCancelEdit: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 8.dp)
+    ) {
+        if (state.editingMessageId.isNotBlank()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Mengedit pesan", color = Accent, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onCancelEdit) { Text("Batal", color = SubText) }
+            }
+        }
+        if (state.pendingAttachments.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 6.dp)) {
+                state.pendingAttachments.forEach { a ->
+                    Row(
+                        Modifier.padding(end = 7.dp).clip(RoundedCornerShape(10.dp))
+                            .background(PanelRaised).padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(if (a.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.InsertDriveFile,
+                            null, tint = Accent, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(a.name, color = MainText, fontSize = 11.sp, maxLines = 1)
+                        IconButton(onClick = { onRemoveAttachment(a.id) }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Default.Close, "Hapus lampiran", tint = SubText, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
+                .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    RoundComposerButton(Icons.Default.Add, "Lampirkan", onAddMenu)
+                }
+                Spacer(Modifier.width(7.dp))
+                Box(Modifier.weight(1f).defaultMinSize(minHeight = 42.dp), contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
+                            color = SubText, fontSize = 15.sp
+                        )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = onDraft,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isStreaming,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = MainText, fontSize = 15.sp, lineHeight = 22.sp
+                        ),
+                        cursorBrush = SolidColor(Accent),
+                        maxLines = 6,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() })
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .background(if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Accent else Color(0xFF45464A))
+                        .clickable(enabled = !state.isStreaming) { onSend() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (state.isStreaming) {
+                        CircularProgressIndicator(Modifier.size(17.dp), color = MainText, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.ArrowUpward, "Kirim", tint = if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Ink else SubText)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = Panel, shape = RoundedCornerShape(30.dp), onClick = onSkill) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Extension, null, tint = Accent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(state.skills.firstOrNull { it.id == state.activeSkillId }?.name ?: "Skill",
+                            color = MainText, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.width(7.dp))
+                var modeExpanded by remember { mutableStateOf(false) }
+                Box {
+                    Surface(color = Panel, shape = RoundedCornerShape(30.dp), onClick = { modeExpanded = true }) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(state.mode.label, color = MainText, fontSize = 11.sp)
+                            Icon(Icons.Default.ExpandMore, null, tint = SubText, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                    DropdownMenu(expanded = modeExpanded, onDismissRequest = { modeExpanded = false }, containerColor = PanelRaised) {
+                        ResponseMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode.label, color = MainText) },
+                                leadingIcon = {
+                                    Icon(if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
+                                        null, tint = if (state.mode == mode) Accent else SubText)
+                                },
+                                onClick = { onMode(mode); modeExpanded = false }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(state.provider.label, color = SubText, fontSize = 10.sp, maxLines = 1)
+                if (!state.hasApiKey) {
+                    Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFC078), modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                }
+            }
+        }
+        Text(
+            "Tein AI dapat membuat kesalahan. Periksa informasi penting.",
+            color = Color(0xFF77787D), fontSize = 10.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun RoundComposerButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit
+) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, label, tint = MainText, modifier = Modifier.size(23.dp)) }
+}
+
+@Composable
+private fun QuickActionsDialog(
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onPhoto: () -> Unit,
+    onFile: () -> Unit,
+    onSkill: () -> Unit,
+    mode: ResponseMode,
+    onMode: (ResponseMode) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PanelRaised,
+        title = { Text("Tambahkan ke obrolan", color = MainText, fontSize = 17.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                QuickAction(Icons.Default.PhotoCamera, "Kamera", onCamera)
+                QuickAction(Icons.Default.Image, "Foto", onPhoto)
+                QuickAction(Icons.Default.AttachFile, "File", onFile)
+                QuickAction(Icons.Default.Extension, "Skill / Plugin", onSkill)
+                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 6.dp))
+                Text("Mode respons", color = SubText, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+                ResponseMode.entries.forEach {
+                    QuickAction(
+                        if (it == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
+                        it.label + if (mode == it) "  ✓" else ""
+                    ) { onMode(it) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup", color = Accent) } }
+    )
+}
+
+@Composable
+private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(33.dp).clip(CircleShape).background(Panel), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MainText, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    state: ChatUiState,
+    onDismiss: () -> Unit,
+    onProvider: (AiProvider) -> Unit,
+    onSaveKey: (String) -> Unit,
+    onDeleteKey: () -> Unit,
+    onModel: (String) -> Unit,
+    onPrompt: (String) -> Unit,
+    onWebClient: (String) -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit
+) {
+    var provider by remember { mutableStateOf(state.provider) }
+    var key by remember(state.provider) { mutableStateOf("") }
+    var model by remember(state.provider, state.model) { mutableStateOf(state.model) }
+    var prompt by remember { mutableStateOf(state.systemPrompt) }
+    var webClientId by remember { mutableStateOf(state.webClientId) }
+    var showKey by remember { mutableStateOf(false) }
+    var providerMenu by remember { mutableStateOf(false) }
+    var modelMenu by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Pengaturan", color = MainText, fontSize = 19.sp) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("PROVIDER AI", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText)) {
+                        Text(provider.label, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.ExpandMore, null)
+                    }
+                    DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }, containerColor = PanelRaised) {
+                        AiProvider.entries.forEach { p ->
+                            DropdownMenuItem(text = { Text(p.label, color = MainText) }, onClick = {
+                                provider = p
+                                model = p.defaultModel
+                                key = ""
+                                providerMenu = false
+                            })
+                        }
+                    }
+                }
+                Text("API KEY", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = key, onValueChange = { key = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(if (state.hasApiKey && provider == state.provider) "API Key tersimpan • isi untuk mengganti" else "Tempel API Key", fontSize = 12.sp) },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Tampilkan key")
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                    )
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (state.hasApiKey && provider == state.provider) "Key tersimpan terenkripsi di perangkat." else "Key tidak disimpan ke source code.",
+                        color = SubText, fontSize = 10.sp, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDeleteKey, enabled = state.hasApiKey && provider == state.provider) {
+                        Text("Hapus key", color = Color(0xFFFFAAAA), fontSize = 11.sp)
+                    }
+                }
+                Text("MODEL", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedTextField(
+                        value = model, onValueChange = { model = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("ID model") },
+                        trailingIcon = {
+                            IconButton(onClick = { modelMenu = true }) { Icon(Icons.Default.ExpandMore, "Model tersedia") }
+                        },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MainText, unfocusedTextColor = MainText,
+                            focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                        )
+                    )
+                    DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }, containerColor = PanelRaised) {
+                        provider.models.forEach { m ->
+                            DropdownMenuItem(text = { Text(m, color = MainText, fontSize = 12.sp) }, onClick = {
+                                model = m; modelMenu = false
+                            })
+                        }
+                    }
+                }
+                Text("Kamu bisa mengetik ID model sendiri jika model tidak tercantum.", color = SubText, fontSize = 10.sp)
+                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
+                Text("INSTRUKSI SISTEM", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = prompt, onValueChange = { prompt = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                    placeholder = { Text("Atur gaya dan instruksi AI…", fontSize = 12.sp) },
+                    minLines = 3,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                    )
+                )
+                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
+                Text("AKUN GOOGLE", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = webClientId, onValueChange = { webClientId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Google Web Client ID") },
+                    placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                    )
+                )
+                Text(
+                    state.googleEmail.ifBlank { "Login memerlukan OAuth Web Client ID dari Google Cloud Console." },
+                    color = SubText, fontSize = 11.sp
+                )
+                if (state.googleEmail.isBlank()) {
+                    OutlinedButton(onClick = onGoogleSignIn, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Login, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Masuk dengan Google")
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Google tersambung", color = Color(0xFF9DD6A7), modifier = Modifier.weight(1f), fontSize = 12.sp)
+                        TextButton(onClick = onGoogleSignOut) { Text("Keluar", color = Color(0xFFFFAAAA)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onProvider(provider)
+                onModel(model)
+                onPrompt(prompt)
+                onWebClient(webClientId)
+                if (key.isNotBlank()) onSaveKey(key)
+                onDismiss()
+            }) { Text("Simpan", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal", color = SubText) } }
+    )
+}
+
+@Composable
+private fun SkillsDialog(
+    skills: List<PromptSkill>,
+    activeId: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+    onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var instructions by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Skill & plugin", color = MainText, fontSize = 18.sp) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())) {
+                Text("Skill menambahkan instruksi khusus ke setiap percakapan. Skill berjalan sebagai prompt, bukan memasang kode eksternal.",
+                    color = SubText, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("SKILL TERSIMPAN", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                skills.forEach { skill ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(if (skill.id == activeId) PanelRaised else Color.Transparent)
+                            .clickable { onSelect(skill.id) }.padding(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = skill.id == activeId, onClick = { onSelect(skill.id) })
+                        Column(Modifier.weight(1f)) {
+                            Text(skill.name, color = MainText, fontSize = 13.sp)
+                            Text(skill.instructions, color = SubText, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { onDelete(skill.id) }) {
+                            Icon(Icons.Default.DeleteOutline, "Hapus skill", tint = Color(0xFFFFAAAA))
+                        }
+                    }
+                }
+                if (skills.isEmpty()) Text("Belum ada skill. Tambahkan di bawah.", color = SubText, fontSize = 12.sp)
+                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 10.dp))
+                Text("BUAT SKILL BARU", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nama skill") }, singleLine = true)
+                Spacer(Modifier.height(7.dp))
+                OutlinedTextField(value = instructions, onValueChange = { instructions = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
+                    label = { Text("Instruksi skill") }, minLines = 3)
+                Spacer(Modifier.height(6.dp))
+                Text("Contoh: reviewer Kotlin, penerjemah, tutor, atau asisten riset.", color = SubText, fontSize = 10.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (name.isNotBlank() && instructions.isNotBlank()) {
+                    onSave(name, instructions)
+                    name = ""; instructions = ""
+                }
+            }) { Text("Simpan skill", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Selesai", color = SubText) } }
+    )
+}

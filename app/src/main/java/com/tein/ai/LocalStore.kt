@@ -1,0 +1,116 @@
+package com.tein.ai
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+class LocalStore(context: Context) {
+    private val prefs = context.getSharedPreferences("tein_ai_local", Context.MODE_PRIVATE)
+
+    fun getProvider() = AiProvider.fromId(prefs.getString("provider", "gemini") ?: "gemini")
+    fun setProvider(value: AiProvider) { prefs.edit().putString("provider", value.id).apply() }
+    fun getModel() = prefs.getString("model", getProvider().defaultModel) ?: getProvider().defaultModel
+    fun setModel(value: String) { prefs.edit().putString("model", value.trim()).apply() }
+    fun getMode() = ResponseMode.fromId(prefs.getString("mode", "balanced") ?: "balanced")
+    fun setMode(value: ResponseMode) { prefs.edit().putString("mode", value.id).apply() }
+    fun getSystemPrompt() = prefs.getString("system_prompt", "") ?: ""
+    fun setSystemPrompt(value: String) { prefs.edit().putString("system_prompt", value).apply() }
+    fun getWebClientId() = prefs.getString("google_web_client_id", "") ?: ""
+    fun setWebClientId(value: String) { prefs.edit().putString("google_web_client_id", value.trim()).apply() }
+    fun getAccountName() = prefs.getString("google_name", "") ?: ""
+    fun getAccountEmail() = prefs.getString("google_email", "") ?: ""
+
+    fun setGoogleAccount(name: String, email: String) {
+        prefs.edit().putString("google_name", name).putString("google_email", email).apply()
+    }
+    fun clearGoogleAccount() { prefs.edit().remove("google_name").remove("google_email").apply() }
+
+    fun getSkills(): List<PromptSkill> = try {
+        val array = JSONArray(prefs.getString("skills", "[]") ?: "[]")
+        (0 until array.length()).mapNotNull { i ->
+            array.optJSONObject(i)?.let {
+                PromptSkill(it.optString("id"), it.optString("name"), it.optString("instructions"))
+            }
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun saveSkill(skill: PromptSkill) {
+        val array = JSONArray()
+        (getSkills().filterNot { it.id == skill.id } + skill).forEach {
+            array.put(JSONObject().put("id", it.id).put("name", it.name).put("instructions", it.instructions))
+        }
+        prefs.edit().putString("skills", array.toString()).apply()
+    }
+
+    fun deleteSkill(id: String) {
+        val array = JSONArray()
+        getSkills().filterNot { it.id == id }.forEach {
+            array.put(JSONObject().put("id", it.id).put("name", it.name).put("instructions", it.instructions))
+        }
+        prefs.edit().putString("skills", array.toString()).apply()
+        if (getActiveSkillId() == id) setActiveSkillId("")
+    }
+
+    fun getActiveSkillId() = prefs.getString("active_skill", "") ?: ""
+    fun setActiveSkillId(value: String) { prefs.edit().putString("active_skill", value).apply() }
+
+    fun getChats(): List<ChatSession> = try {
+        val array = JSONArray(prefs.getString("chat_history", "[]") ?: "[]")
+        (0 until array.length()).mapNotNull { array.optJSONObject(it)?.toChatSession() }
+            .sortedByDescending { it.updatedAt }
+    } catch (_: Exception) { emptyList() }
+
+    fun saveChat(chat: ChatSession) {
+        val array = JSONArray()
+        (getChats().filterNot { it.id == chat.id } + chat)
+            .sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
+        prefs.edit().putString("chat_history", array.toString()).apply()
+    }
+
+    fun deleteChat(id: String) {
+        val array = JSONArray()
+        getChats().filterNot { it.id == id }.forEach { array.put(it.toJson()) }
+        prefs.edit().putString("chat_history", array.toString()).apply()
+    }
+
+    private fun ChatSession.toJson(): JSONObject {
+        val messageArray = JSONArray()
+        messages.forEach { m ->
+            val attachments = JSONArray()
+            m.attachments.forEach { a ->
+                // Binary attachments are intentionally not copied into SharedPreferences.
+                attachments.put(JSONObject().put("id", a.id).put("name", a.name)
+                    .put("mime", a.mimeType).put("text", a.textContent.take(120_000)))
+            }
+            messageArray.put(JSONObject().put("id", m.id).put("role", m.role)
+                .put("content", m.content).put("createdAt", m.createdAt).put("attachments", attachments))
+        }
+        return JSONObject().put("id", id).put("title", title).put("updatedAt", updatedAt).put("messages", messageArray)
+    }
+
+    private fun JSONObject.toChatSession(): ChatSession {
+        val array = optJSONArray("messages") ?: JSONArray()
+        val parsed = (0 until array.length()).mapNotNull { i ->
+            array.optJSONObject(i)?.let { m ->
+                val attachmentArray = m.optJSONArray("attachments") ?: JSONArray()
+                val attachments = (0 until attachmentArray.length()).mapNotNull { j ->
+                    attachmentArray.optJSONObject(j)?.let { a ->
+                        ChatAttachment(
+                            id = a.optString("id"), name = a.optString("name"),
+                            mimeType = a.optString("mime"), textContent = a.optString("text")
+                        )
+                    }
+                }
+                ChatMessage(
+                    id = m.optString("id"), role = m.optString("role"),
+                    content = m.optString("content"), createdAt = m.optLong("createdAt"),
+                    attachments = attachments
+                )
+            }
+        }
+        return ChatSession(
+            id = optString("id"), title = optString("title", "Percakapan"),
+            updatedAt = optLong("updatedAt"), messages = parsed
+        )
+    }
+}
