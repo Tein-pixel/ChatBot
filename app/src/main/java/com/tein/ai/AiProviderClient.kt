@@ -43,6 +43,11 @@ class AiProviderClient {
                 .header("X-Title", "Tein AI")
                 .get()
                 .build()
+            AiProvider.OPENAI -> Request.Builder()
+                .url("https://api.openai.com/v1/models")
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
         }
 
         client.newCall(request).execute().use { response ->
@@ -53,7 +58,9 @@ class AiProviderClient {
             val root = JSONObject(response.body?.string().orEmpty())
             val models = when (provider) {
                 AiProvider.GEMINI -> {
-                    val freeTierIds = setOf("gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.7-flash")
+                    // Published Gemini API Free Tier chat model IDs. The account endpoint
+                    // separately confirms which are still available for this API key.
+                    val freeTierIds = AiProvider.GEMINI.models.toSet()
                     val items = root.optJSONArray("models") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
@@ -99,19 +106,48 @@ class AiProviderClient {
                             val zeroPriced = (pricing.optString("prompt").toDoubleOrNull() ?: -1.0) == 0.0 &&
                                 (pricing.optString("completion").toDoubleOrNull() ?: -1.0) == 0.0
                             val freeVariant = id.endsWith(":free")
-                            val nonChat = listOf("embed", "rerank", "decider", "toolcall", "transcribe", "tts", "audio")
-                                .any { id.contains(it, ignoreCase = true) }
+                            val nonChat = listOf(
+                                "embed", "rerank", "decider", "toolcall", "transcribe", "tts",
+                                "audio", "realtime", "moderation", "image-generation"
+                            ).any { id.contains(it, ignoreCase = true) }
                             if (id.isNotBlank() && freeVariant && zeroPriced &&
                                 acceptsText && returnsText && !nonChat) add(id)
                         }
                         add("openrouter/free")
                     }
                 }
+                AiProvider.OPENAI -> {
+                    val items = root.optJSONArray("data") ?: JSONArray()
+                    buildList {
+                        for (i in 0 until items.length()) {
+                            val id = items.optJSONObject(i)?.optString("id").orEmpty()
+                            val nonChat = listOf(
+                                "audio", "realtime", "transcribe", "tts",
+                                "embedding", "moderation", "image"
+                            ).any { id.contains(it, ignoreCase = true) }
+                            if (id.startsWith("gpt-", ignoreCase = true) && !nonChat) add(id)
+                        }
+                    }
+                }
             }
             when (provider) {
-                AiProvider.OPENROUTER -> listOf("openrouter/free") +
-                    models.filterNot { it == "openrouter/free" }.distinct().sorted()
-                else -> models.distinct().sorted()
+                AiProvider.OPENROUTER -> {
+                    val preferred = provider.models.filterNot { it == "openrouter/free" }
+                    val discovered = models.distinct().filterNot { it == "openrouter/free" }
+                    val ordered = discovered.sortedWith(
+                        compareBy<String> { id ->
+                            val index = preferred.indexOf(id)
+                            if (index < 0) Int.MAX_VALUE else index
+                        }.thenBy { it }
+                    )
+                    ordered + "openrouter/free"
+                }
+                AiProvider.GEMINI -> provider.models.filter { it in models }.distinct()
+                AiProvider.OPENAI -> {
+                    val preferred = provider.models.filter { it in models }
+                    (preferred + models.filterNot { it in preferred }.sortedDescending()).distinct()
+                }
+                AiProvider.GROQ -> models.distinct().sorted()
             }
         }
     }
@@ -132,9 +168,12 @@ class AiProviderClient {
             if (systemPrompt.isNotBlank()) append("\n\nInstruksi pengguna:\n").append(systemPrompt)
         }
 
-        val request = if (provider == AiProvider.GEMINI) {
-            geminiRequest(apiKey, model, messages, system, mode)
-        } else compatibleRequest(provider, apiKey, model, messages, system, mode)
+        val request = when (provider) {
+            AiProvider.GEMINI -> geminiRequest(apiKey, model, messages, system, mode)
+            AiProvider.OPENAI -> openAiRequest(apiKey, model, messages, system, mode)
+            AiProvider.GROQ, AiProvider.OPENROUTER ->
+                compatibleRequest(provider, apiKey, model, messages, system, mode)
+        }
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
@@ -153,6 +192,7 @@ class AiProviderClient {
             }
             val source = response.body?.source() ?: throw IOException("Respons kosong dari provider.")
             val output = StringBuilder()
+            var openAiCompleted = false
             while (!source.exhausted()) {
                 val line = source.readUtf8Line() ?: continue
                 if (!line.startsWith("data:")) continue
@@ -160,13 +200,49 @@ class AiProviderClient {
                 if (payload.isBlank() || payload == "[DONE]") continue
                 val eventJson = try { JSONObject(payload) } catch (_: Exception) { null }
                 val streamError = eventJson?.optJSONObject("error")
+                    ?: eventJson?.optJSONObject("response")?.optJSONObject("error")
                 if (streamError != null) {
-                    val code = streamError.optInt("code", 502)
+                    val codeText = streamError.optString("code")
+                    val status = streamError.optInt("code", when {
+                        codeText.contains("rate_limit", true) -> 429
+                        codeText.contains("quota", true) || codeText.contains("billing", true) -> 402
+                        codeText.contains("api_key", true) || codeText.contains("auth", true) -> 401
+                        else -> 502
+                    })
                     val detail = streamError.optString("message", "Provider stream error")
-                    throw ProviderApiException(code, payload, detail)
+                    throw ProviderApiException(status, payload, detail)
                 }
-                val delta = if (provider == AiProvider.GEMINI) parseGeminiDelta(payload) else parseCompatibleDelta(payload)
+                if (provider == AiProvider.OPENAI && eventJson != null) {
+                    when (eventJson.optString("type")) {
+                        "response.completed" -> openAiCompleted = true
+                        "response.incomplete" -> throw ProviderApiException(
+                            408, payload, "Respons OpenAI terhenti sebelum selesai; mencoba model cadangan."
+                        )
+                        "response.failed" -> {
+                            val detail = eventJson.optJSONObject("response")?.optJSONObject("error")
+                            val codeText = detail?.optString("code").orEmpty()
+                            val status = when {
+                                codeText.contains("rate_limit", true) -> 429
+                                codeText.contains("quota", true) || codeText.contains("billing", true) -> 402
+                                codeText.contains("api_key", true) || codeText.contains("auth", true) -> 401
+                                else -> 502
+                            }
+                            throw ProviderApiException(
+                                status, payload,
+                                detail?.optString("message") ?: "OpenAI menghentikan respons sebelum selesai."
+                            )
+                        }
+                    }
+                }
+                val delta = when (provider) {
+                    AiProvider.GEMINI -> parseGeminiDelta(payload)
+                    AiProvider.OPENAI -> parseOpenAiDelta(payload)
+                    AiProvider.GROQ, AiProvider.OPENROUTER -> parseCompatibleDelta(payload)
+                }
                 if (delta.isNotEmpty()) { output.append(delta); onDelta(delta) }
+            }
+            if (provider == AiProvider.OPENAI && !openAiCompleted) {
+                throw ProviderApiException(502, "", "Koneksi OpenAI terputus sebelum respons selesai.")
             }
             if (output.isBlank()) throw IOException("Model tidak mengirim teks. Coba model lain atau cek pengaturan API.")
             output.toString()
@@ -201,6 +277,47 @@ class AiProviderClient {
             .url("https://generativelanguage.googleapis.com/v1beta/models/$encoded:streamGenerateContent?alt=sse")
             .header("x-goog-api-key", key).header("Content-Type", "application/json")
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+    }
+
+    private fun openAiRequest(
+        key: String, model: String, messages: List<ChatMessage>, system: String, mode: ResponseMode
+    ): Request {
+        val input = JSONArray()
+        messages.filter { it.role == "user" || it.role == "assistant" }.forEach { message ->
+            val images = if (message.role == "user") {
+                message.attachments.filter { it.mimeType.startsWith("image/") && it.base64Data.isNotBlank() }
+            } else emptyList()
+            val text = buildString {
+                append(message.content)
+                message.attachments.filter { it.textContent.isNotBlank() }.forEach {
+                    append("\n\n[File: ").append(it.name).append("]\n").append(it.textContent)
+                }
+                message.attachments.filter { it.mimeType == "application/pdf" && it.base64Data.isNotBlank() }
+                    .forEach { append("\n\nPDF ").append(it.name).append(": analisis PDF tersedia melalui Gemini.") }
+            }
+            val content: Any = if (images.isEmpty()) text else {
+                val parts = JSONArray().put(JSONObject().put("type", "input_text").put("text", text))
+                images.forEach { attachment ->
+                    parts.put(JSONObject().put("type", "input_image").put(
+                        "image_url", "data:${attachment.mimeType};base64,${attachment.base64Data}"
+                    ))
+                }
+                parts
+            }
+            input.put(JSONObject().put("role", message.role).put("content", content))
+        }
+        val body = JSONObject()
+            .put("model", model)
+            .put("instructions", system)
+            .put("input", input)
+            .put("stream", true)
+            .put("max_output_tokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+        return Request.Builder()
+            .url("https://api.openai.com/v1/responses")
+            .header("Authorization", "Bearer $key")
+            .header("Content-Type", "application/json")
+            .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
     }
 
     private fun compatibleRequest(
@@ -255,6 +372,14 @@ class AiProviderClient {
             is JSONArray -> buildString {
                 for (i in 0 until content.length()) append(content.optJSONObject(i)?.optString("text").orEmpty())
             }
+            else -> ""
+        }
+    }
+
+    private fun parseOpenAiDelta(payload: String): String {
+        val event = JSONObject(payload)
+        return when (event.optString("type")) {
+            "response.output_text.delta", "response.refusal.delta" -> event.optString("delta")
             else -> ""
         }
     }
