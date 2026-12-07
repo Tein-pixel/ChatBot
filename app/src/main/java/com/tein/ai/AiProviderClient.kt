@@ -53,7 +53,7 @@ class AiProviderClient {
             val root = JSONObject(response.body?.string().orEmpty())
             val models = when (provider) {
                 AiProvider.GEMINI -> {
-                    val freeTierIds = setOf("gemini-3.8-flash", "gemini-3.7-flash")
+                    val freeTierIds = setOf("gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.7-flash")
                     val items = root.optJSONArray("models") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
