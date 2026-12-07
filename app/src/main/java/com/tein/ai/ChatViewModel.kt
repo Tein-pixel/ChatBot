@@ -76,8 +76,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value.chats.firstOrNull { it.id == _state.value.currentChatId }
             ?: ChatSession(id = _state.value.currentChatId.ifBlank { UUID.randomUUID().toString() })
 
-    private fun updateMessages(messages: List<ChatMessage>) {
-        val old = currentSession()
+    private fun updateChatMessages(chatId: String, messages: List<ChatMessage>) {
+        val old = _state.value.chats.firstOrNull { it.id == chatId }
+            ?: ChatSession(id = chatId)
         val title = if (old.title == "Percakapan baru") {
             messages.firstOrNull { it.role == "user" }?.content?.take(42)?.ifBlank { old.title } ?: old.title
         } else old.title
@@ -85,7 +86,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         local.saveChat(updated)
         val chats = (listOf(updated) + _state.value.chats.filterNot { it.id == updated.id })
             .sortedByDescending { it.updatedAt }
-        _state.value = _state.value.copy(chats = chats, currentChatId = updated.id, messages = messages)
+        val isCurrent = _state.value.currentChatId.isBlank() || _state.value.currentChatId == chatId
+        _state.value = if (isCurrent) {
+            _state.value.copy(chats = chats, currentChatId = chatId, messages = messages)
+        } else {
+            _state.value.copy(chats = chats)
+        }
+    }
+
+    private fun updateMessages(messages: List<ChatMessage>) {
+        updateChatMessages(currentSession().id, messages)
     }
 
     fun newChat() {
@@ -95,6 +105,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             messages = emptyList(),
             pendingAttachments = emptyList(),
             editingMessageId = "",
+            isStreaming = false,
             error = ""
         )
     }
@@ -106,6 +117,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             messages = chat.messages,
             pendingAttachments = emptyList(),
             editingMessageId = "",
+            isStreaming = false,
             error = ""
         )
     }
@@ -263,7 +275,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return
         if (!current.hasApiKey) {
-            _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} melalui Pengaturan terlebih dahulu.")
+            _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} melalui Kelola API & Model.")
             return
         }
 
@@ -271,57 +283,81 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val editIndex = messages.indexOfFirst { it.id == current.editingMessageId && it.role == "user" }
         val userMessage = ChatMessage(
             id = if (editIndex >= 0) messages[editIndex].id else UUID.randomUUID().toString(),
-            role = "user", content = text, attachments = current.pendingAttachments
+            role = "user",
+            content = text,
+            attachments = current.pendingAttachments
         )
         if (editIndex >= 0) {
             while (messages.size > editIndex) messages.removeAt(messages.lastIndex)
         }
         messages.add(userMessage)
         messages.add(ChatMessage(role = "assistant", content = ""))
+
         _state.value = current.copy(
-            messages = messages, pendingAttachments = emptyList(), editingMessageId = "",
-            isStreaming = true, error = ""
+            messages = messages,
+            pendingAttachments = emptyList(),
+            editingMessageId = "",
+            isStreaming = true,
+            error = ""
         )
         updateMessages(messages)
 
+        // Freeze request data. Navigating to another conversation must not alter this stream.
+        val requestState = _state.value
+        val targetChatId = requestState.currentChatId
+        val requestMessages = messages.dropLast(1)
+        val requestProvider = requestState.provider
+        val requestModel = requestState.model
+        val requestApiKey = secrets.read(requestProvider).orEmpty()
+        val skill = requestState.skills.firstOrNull { it.id == requestState.activeSkillId }
+        val requestPrompt = buildString {
+            append(requestState.systemPrompt)
+            if (skill != null) append("\n\nSkill aktif: ").append(skill.name)
+                .append("\n").append(skill.instructions)
+        }
+        val requestMode = requestState.mode
+        var streamedMessages = messages.toMutableList()
+
         viewModelScope.launch {
             try {
-                val snapshot = _state.value
-                val skill = snapshot.skills.firstOrNull { it.id == snapshot.activeSkillId }
-                val prompt = buildString {
-                    append(snapshot.systemPrompt)
-                    if (skill != null) append("\n\nSkill aktif: ").append(skill.name)
-                        .append("\n").append(skill.instructions)
-                }
                 val answer = api.stream(
-                    provider = snapshot.provider,
-                    apiKey = secrets.read(snapshot.provider).orEmpty(),
-                    model = snapshot.model,
-                    messages = _state.value.messages.dropLast(1),
-                    systemPrompt = prompt,
-                    mode = snapshot.mode
+                    provider = requestProvider,
+                    apiKey = requestApiKey,
+                    model = requestModel,
+                    messages = requestMessages,
+                    systemPrompt = requestPrompt,
+                    mode = requestMode
                 ) { delta ->
-                    val latest = _state.value.messages.toMutableList()
-                    val index = latest.indexOfLast { it.role == "assistant" }
+                    val index = streamedMessages.indexOfLast { it.role == "assistant" }
                     if (index >= 0) {
-                        latest[index] = latest[index].copy(content = latest[index].content + delta)
-                        _state.value = _state.value.copy(messages = latest)
+                        streamedMessages[index] = streamedMessages[index].copy(
+                            content = streamedMessages[index].content + delta
+                        )
+                        updateChatMessages(targetChatId, streamedMessages)
                     }
                 }
-                val latest = _state.value.messages.toMutableList()
-                val index = latest.indexOfLast { it.role == "assistant" }
-                if (index >= 0) latest[index] = latest[index].copy(content = answer)
-                _state.value = _state.value.copy(messages = latest, isStreaming = false)
-                updateMessages(latest)
+
+                val finalMessages = streamedMessages.toMutableList()
+                val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
+                if (assistantIndex >= 0) finalMessages[assistantIndex] =
+                    finalMessages[assistantIndex].copy(content = answer)
+                updateChatMessages(targetChatId, finalMessages)
+                if (_state.value.currentChatId == targetChatId) {
+                    _state.value = _state.value.copy(isStreaming = false, error = "")
+                }
             } catch (e: Exception) {
-                val latest = _state.value.messages.toMutableList()
-                val index = latest.indexOfLast { it.role == "assistant" }
-                if (index >= 0 && latest[index].content.isBlank()) latest.removeAt(index)
-                _state.value = _state.value.copy(
-                    messages = latest, isStreaming = false,
-                    error = e.message ?: "Terjadi kesalahan saat menghubungi AI."
-                )
-                updateMessages(latest)
+                val finalMessages = streamedMessages.toMutableList()
+                val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
+                if (assistantIndex >= 0 && finalMessages[assistantIndex].content.isBlank()) {
+                    finalMessages.removeAt(assistantIndex)
+                }
+                updateChatMessages(targetChatId, finalMessages)
+                if (_state.value.currentChatId == targetChatId) {
+                    _state.value = _state.value.copy(
+                        isStreaming = false,
+                        error = e.message ?: "Terjadi kesalahan saat menghubungi AI."
+                    )
+                }
             }
         }
     }
