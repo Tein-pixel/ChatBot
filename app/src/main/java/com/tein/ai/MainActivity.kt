@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -35,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -541,29 +542,55 @@ private fun MessageRow(
     onCopy: () -> Unit,
     onEdit: () -> Unit
 ) {
+    var menuExpanded by remember(message.id) { mutableStateOf(false) }
+
     if (message.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Column(
-                Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(22.dp))
-                    .background(PanelRaised).padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                if (message.content.isNotBlank()) Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
-                if (message.attachments.isNotEmpty()) {
-                    Spacer(Modifier.height(7.dp))
-                    message.attachments.forEach { attachment ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
-                            Icon(
-                                if (attachment.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.AttachFile,
-                                null, tint = Accent, modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(attachment.name, color = SubText, fontSize = 11.sp, maxLines = 1)
+            Box(Modifier.widthIn(max = 310.dp)) {
+                Column(
+                    Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(22.dp))
+                        .background(PanelRaised)
+                        .pointerInput(message.id, streaming) {
+                            detectTapGestures(onLongPress = {
+                                if (!streaming) menuExpanded = true
+                            })
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    if (message.content.isNotBlank()) {
+                        Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+                    }
+                    if (message.attachments.isNotEmpty()) {
+                        Spacer(Modifier.height(7.dp))
+                        message.attachments.forEach { attachment ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                                Icon(
+                                    if (attachment.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.AttachFile,
+                                    null, tint = Accent, modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(attachment.name, color = SubText, fontSize = 11.sp, maxLines = 1)
+                            }
                         }
                     }
                 }
-            }
-            Row(Modifier.padding(top = 3.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                TinyAction(Icons.Default.Edit, "Edit pesan", onEdit)
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = PanelRaised
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Salin pesan", color = MainText) },
+                        leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = SubText) },
+                        onClick = { menuExpanded = false; onCopy() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit pesan", color = MainText) },
+                        leadingIcon = { Icon(Icons.Default.Edit, null, tint = SubText) },
+                        onClick = { menuExpanded = false; onEdit() },
+                        enabled = !streaming
+                    )
+                }
             }
         }
     } else {
@@ -581,33 +608,32 @@ private fun MessageRow(
                         Text("Sedang berpikir…", color = SubText, fontSize = 13.sp)
                     }
                 } else {
-                    SelectionContainer {
+                    Box(
+                        Modifier.fillMaxWidth().pointerInput(message.id, streaming) {
+                            detectTapGestures(onLongPress = {
+                                if (!streaming && message.content.isNotBlank()) menuExpanded = true
+                            })
+                        }
+                    ) {
                         Text(
                             text = markdownLite(message.content),
                             color = MainText, fontSize = 15.sp, lineHeight = 24.sp
                         )
-                    }
-                }
-                if (message.content.isNotBlank()) {
-                    Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TinyAction(Icons.Default.ContentCopy, "Salin jawaban", onCopy)
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = PanelRaised
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Salin jawaban", color = MainText) },
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = SubText) },
+                                onClick = { menuExpanded = false; onCopy() }
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TinyAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String, onClick: () -> Unit
-) {
-    Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, label, tint = SubText, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -855,9 +881,10 @@ private fun ManageApiPage(
     } else provider.models
 
     val providerHint = when (provider) {
-        AiProvider.GEMINI -> "Gemini 3.5 Flash tersedia pada Free Tier. Gemini 3.8 Flash disimpan sebagai cadangan untuk tugas yang lebih panjang."
-        AiProvider.GROQ -> "GPT-OSS 20B/120B tersedia di Groq. Dokumentasi menampilkan harga per token; biaya/kuota bergantung pada plan akun."
-        AiProvider.OPENROUTER -> "Nemotron 3.5 Lightning dan Gemma 4 31B memiliki varian :free. Endpoint gratis tetap dibatasi dan bisa sementara penuh."
+        AiProvider.GEMINI -> "Free Tier: Gemini 3.8/3.6/3.5 Flash, Flash-Lite dan Gemini 3 Flash Preview. Hanya model yang masih tersedia pada API key ini yang ditampilkan."
+        AiProvider.GROQ -> "API BERBAYAR: GPT-OSS dikenai tarif per token. Provider ini tidak dipakai Auto Fallback gratis."
+        AiProvider.OPENROUTER -> "Hanya varian :free dengan harga $0 dan dukungan chat yang ditampilkan. Rate limit mengikuti OpenRouter."
+        AiProvider.OPENAI -> "API BERBAYAR: tagihan OpenAI API terpisah dari ChatGPT. Paket ChatGPT Free tidak mendapat kredit API otomatis."
     }
 
     Scaffold(
@@ -892,7 +919,7 @@ private fun ManageApiPage(
                 Box {
                     OutlinedButton(
                         onClick = { providerMenu = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText),
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -917,8 +944,8 @@ private fun ManageApiPage(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("API KEY", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
-                        if (state.hasApiKey && provider == state.provider) "Tersimpan" else "Perangkat ini",
-                        color = if (state.hasApiKey && provider == state.provider) Color(0xFF9DD6A7) else SubText,
+                        if (state.configuredProviders.contains(provider)) "Tersimpan" else "Belum tersimpan",
+                        color = if (state.configuredProviders.contains(provider)) Color(0xFF9DD6A7) else SubText,
                         fontSize = 10.sp
                     )
                 }
@@ -928,7 +955,7 @@ private fun ManageApiPage(
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
                         Text(
-                            if (state.hasApiKey && provider == state.provider) "Key tersimpan · isi untuk mengganti" else "Tempel API Key ${provider.label}",
+                            if (state.configuredProviders.contains(provider)) "Key tersimpan · isi untuk mengganti" else "Tempel API Key ${provider.label}",
                             fontSize = 12.sp
                         )
                     },
@@ -947,7 +974,7 @@ private fun ManageApiPage(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Disimpan terenkripsi dengan Android Keystore.", color = SubText, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onProvider(provider); onDeleteKey() }, enabled = state.hasApiKey && provider == state.provider) {
+                    TextButton(onClick = { onProvider(provider); onDeleteKey() }, enabled = state.configuredProviders.contains(provider)) {
                         Text("Hapus key", color = Color(0xFFFFA8A8), fontSize = 11.sp)
                     }
                 }
@@ -1056,8 +1083,13 @@ private fun ManageApiPage(
                                 text = {
                                     Column {
                                         Text(item, color = MainText, fontSize = 12.sp)
-                                        if (provider == AiProvider.OPENROUTER && item.endsWith(":free")) {
-                                            Text("Gratis · rate limited", color = Color(0xFF9DD6A7), fontSize = 9.sp)
+                                        when {
+                                            provider == AiProvider.OPENROUTER && item.endsWith(":free") ->
+                                                Text("GRATIS · dibatasi provider", color = Color(0xFF9DD6A7), fontSize = 9.sp)
+                                            provider == AiProvider.GEMINI ->
+                                                Text("FREE TIER · kuota akun berlaku", color = Color(0xFF9DD6A7), fontSize = 9.sp)
+                                            provider == AiProvider.GROQ || provider == AiProvider.OPENAI ->
+                                                Text("API BERBAYAR", color = Color(0xFFFFC078), fontSize = 9.sp)
                                         }
                                     }
                                 },
@@ -1068,9 +1100,10 @@ private fun ManageApiPage(
                 }
                 Text(
                     when (provider) {
-                        AiProvider.OPENROUTER -> "Model :free dan openrouter/free ditampilkan. Router memilih model gratis yang cocok dengan permintaan."
-                        AiProvider.GEMINI -> "Pilihan awal: gemini-3.8-flash. Refresh untuk mengambil model yang dikenali API key ini."
-                        AiProvider.GROQ -> "Model aktif bukan jaminan semua penggunaan gratis. Periksa tier dan kuota akun Groq."
+                        AiProvider.OPENROUTER -> "Urutan mengutamakan model :free chat yang dikenal; openrouter/free menjadi cadangan terakhir."
+                        AiProvider.GEMINI -> "Urutan mengutamakan Flash terbaru yang memiliki Free Tier. Kuota tetap ditentukan Google."
+                        AiProvider.GROQ -> "Model yang ditemukan pada akun Groq ditampilkan, tetapi tarifnya mengikuti harga API Groq."
+                        AiProvider.OPENAI -> "Model GPT diambil dari API key. Semua penggunaan API ditagihkan terpisah dari ChatGPT."
                     },
                     color = SubText, fontSize = 10.sp, lineHeight = 15.sp
                 )
@@ -1108,288 +1141,195 @@ private fun SettingsPage(
 ) {
     var webClientId by remember { mutableStateOf(state.webClientId) }
     var selectedMode by remember { mutableStateOf(state.mode) }
-    var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
-
-    val entries = listOf(
-        "Sesuaikan Tein AI" to "Kepribadian, mode respons, dan skill",
-        "Umum" to "Tema, bahasa, dan tampilan aplikasi",
-        "Penggunaan dan batasan" to "Status kuota dan batas provider AI",
-        "Notifikasi" to "Pengaturan pemberitahuan aplikasi",
-        "Suara" to "Fitur suara dan input audio",
-        "Keselamatan & kesejahteraan" to "Kontrol keamanan pengalaman chat",
-        "Keamanan dan masuk" to "Akun Google dan keamanan akun",
-        "Codex" to "Bantuan coding dan skill developer",
-        "Penyimpanan" to "Data dan ruang yang digunakan",
-        "Pusat privasi" to "Cara data dan API key dikelola",
-        "Riwayat dan data" to "Kelola atau hapus percakapan",
-        "Kontrol iklan" to "Preferensi iklan aplikasi"
-    )
-    val filtered = entries.filter {
-        search.isBlank() || it.first.contains(search, true) || it.second.contains(search, true)
-    }
 
     Scaffold(
         containerColor = Ink,
         topBar = {
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(58.dp).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RoundIcon(Icons.Default.ArrowBack, "Kembali", onBack)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Pengaturan", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Pengaturan", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
-                RoundIcon(Icons.Default.Info, "Tentang Tein AI") { activeSection = "Tentang Tein AI" }
-            }
-        },
-        bottomBar = {
-            Column(
-                Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)
-            ) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Cari pengaturan", color = SubText, fontSize = 14.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, tint = SubText) },
-                    trailingIcon = {
-                        if (search.isNotBlank()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Default.Close, "Hapus pencarian", tint = SubText)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MainText,
-                        unfocusedTextColor = MainText,
-                        focusedBorderColor = Accent,
-                        unfocusedBorderColor = Hairline,
-                        focusedContainerColor = PanelRaised,
-                        unfocusedContainerColor = PanelRaised
-                    )
-                )
+                RoundIcon(Icons.Default.Info, "Tentang Tein AI") { activeSection = "about" }
             }
         }
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 17.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (search.isBlank()) {
-                SettingsGroup {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(PanelRaised),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.AccountCircle, null, tint = Accent, modifier = Modifier.size(25.dp))
-                        }
-                        Spacer(Modifier.width(11.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                state.googleName.ifBlank { "Akun lokal" },
-                                color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                state.googleEmail.ifBlank { "Belum terhubung ke Google" },
-                                color = SubText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = SubText)
-                    }
-                    HorizontalDivider(color = Hairline)
-                    SettingsNavigationRow(Icons.Default.Sync, "Ganti akun", "Hubungkan atau pilih akun Google") {
-                        activeSection = "Keamanan dan masuk"
-                    }
+            SettingsGroup {
+                SettingsNavigationRow(
+                    Icons.Default.Tune,
+                    "Preferensi AI",
+                    "Mode respons: ${state.mode.label}"
+                ) {
+                    selectedMode = state.mode
+                    activeSection = "preferences"
                 }
             }
-
-            if (filtered.any { it.first == "Sesuaikan Tein AI" }) {
-                SettingsGroup {
-                    filtered.filter { it.first == "Sesuaikan Tein AI" }.forEach {
-                        SettingsNavigationRow(Icons.Default.AutoAwesome, it.first, it.second) {
-                            activeSection = it.first
-                        }
-                    }
-                }
+            SettingsGroup {
+                SettingsNavigationRow(
+                    Icons.Default.Lock,
+                    "Keamanan dan akun Google",
+                    if (state.googleEmail.isBlank()) "Pilih akun Google pada perangkat" else state.googleEmail
+                ) { activeSection = "google" }
+                HorizontalDivider(color = Hairline)
+                SettingsNavigationRow(
+                    Icons.Default.History,
+                    "Riwayat dan data",
+                    "${state.chats.size} percakapan tersimpan lokal"
+                ) { activeSection = "history" }
+                HorizontalDivider(color = Hairline)
+                SettingsNavigationRow(
+                    Icons.Default.Shield,
+                    "Privasi dan keamanan",
+                    "API key terenkripsi · riwayat di perangkat"
+                ) { activeSection = "privacy" }
             }
-
-            val generalItems = filtered.filter { it.first in setOf(
-                "Umum", "Penggunaan dan batasan", "Notifikasi", "Suara",
-                "Keselamatan & kesejahteraan", "Keamanan dan masuk", "Codex",
-                "Penyimpanan", "Pusat privasi", "Riwayat dan data", "Kontrol iklan"
-            ) }
-            if (generalItems.isNotEmpty()) {
-                SettingsGroup {
-                    generalItems.forEachIndexed { index, entry ->
-                        val icon = when (entry.first) {
-                            "Umum" -> Icons.Default.Settings
-                            "Penggunaan dan batasan" -> Icons.Default.DataUsage
-                            "Notifikasi" -> Icons.Default.NotificationsNone
-                            "Suara" -> Icons.Default.GraphicEq
-                            "Keselamatan & kesejahteraan" -> Icons.Default.HealthAndSafety
-                            "Keamanan dan masuk" -> Icons.Default.Lock
-                            "Codex" -> Icons.Default.Code
-                            "Penyimpanan" -> Icons.Default.Storage
-                            "Pusat privasi" -> Icons.Default.Shield
-                            "Riwayat dan data" -> Icons.Default.History
-                            else -> Icons.Default.Campaign
-                        }
-                        SettingsNavigationRow(icon, entry.first, "") {
-                            activeSection = entry.first
-                        }
-                        if (index != generalItems.lastIndex) HorizontalDivider(color = Hairline)
-                    }
-                }
-            }
-
-            if (filtered.isEmpty()) {
-                Text("Tidak ada pengaturan yang cocok.", color = SubText, fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-            if (search.isBlank()) {
-                Text(
-                    "Tein AI · 2.4.0 · com.tein.ai",
-                    color = SubText, fontSize = 10.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
+            Text(
+                "Tein AI · 3.0.0 · com.tein.ai",
+                color = SubText, fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 
-    if (activeSection.isNotBlank()) {
-        val title = activeSection
-        AlertDialog(
+    when (activeSection) {
+        "preferences" -> AlertDialog(
             onDismissRequest = { activeSection = "" },
             containerColor = Panel,
-            title = { Text(title, color = MainText, fontSize = 17.sp) },
+            title = { Text("Preferensi AI", color = MainText, fontSize = 17.sp) },
             text = {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    when (title) {
-                        "Sesuaikan Tein AI" -> {
-                            Text("Atur cara Tein AI merespons. Skill tambahan dikelola dari menu Skill & Plugin.", color = SubText, fontSize = 12.sp)
-                            ResponseMode.entries.forEach { mode ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .background(if (selectedMode == mode) PanelRaised else Color.Transparent)
-                                        .clickable { selectedMode = mode }.padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
-                                        null, tint = if (selectedMode == mode) Accent else SubText
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(mode.label, color = MainText, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                                    if (selectedMode == mode) Icon(Icons.Default.Check, null, tint = Accent)
-                                }
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Pilih cara Tein AI menyusun jawaban.", color = SubText, fontSize = 12.sp)
+                    ResponseMode.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(if (selectedMode == mode) PanelRaised else Color.Transparent)
+                                .clickable { selectedMode = mode }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(mode.label, color = MainText, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                            if (selectedMode == mode) {
+                                Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(18.dp))
                             }
                         }
-                        "Umum" -> {
-                            Text("Tampilan saat ini menggunakan tema Black Gray. Pengaturan bahasa mengikuti bahasa percakapan.", color = SubText, fontSize = 12.sp)
-                            Text("Versi aplikasi: 2.4.0", color = MainText, fontSize = 13.sp)
-                        }
-                        "Penggunaan dan batasan" -> {
-                            Text("Batas penggunaan ditentukan oleh akun dan provider, bukan oleh Tein AI.", color = SubText, fontSize = 12.sp)
-                            Text("Gemini: Free Tier tersedia untuk model tertentu; kuota dapat berubah.", color = MainText, fontSize = 12.sp)
-                            Text("Groq: model Free Plan memiliki batas permintaan dan token per model.", color = MainText, fontSize = 12.sp)
-                            Text("OpenRouter: model :free memiliki rate limit. Router openrouter/free hanya memilih model gratis.", color = MainText, fontSize = 12.sp)
-                        }
-                        "Notifikasi" -> {
-                            Text("Notifikasi pesan latar belakang belum tersedia. Chat berjalan saat aplikasi terbuka.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Suara" -> {
-                            Text("Input suara dan percakapan audio belum tersedia pada versi ini.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Keselamatan & kesejahteraan" -> {
-                            Text("Tein AI menggunakan instruksi keselamatan bawaan dan menampilkan peringatan ketika provider mengembalikan error. Pengaturan ini tidak menonaktifkan perlindungan keselamatan.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Keamanan dan masuk" -> {
-                            Text("Akun Google digunakan untuk memilih identitas akun pada perangkat. Versi ini belum menyinkronkan chat ke server.", color = SubText, fontSize = 12.sp)
-                            OutlinedTextField(
-                                value = webClientId,
-                                onValueChange = { webClientId = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Google Web Client ID") },
-                                placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 11.sp) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = MainText, unfocusedTextColor = MainText,
-                                    focusedBorderColor = Accent, unfocusedBorderColor = Hairline
-                                )
-                            )
-                            if (state.googleEmail.isNotBlank()) {
-                                Text("Masuk sebagai ${state.googleEmail}", color = Color(0xFF9DD6A7), fontSize = 11.sp)
-                            }
-                        }
-                        "Codex" -> {
-                            Text("Bantuan coding tersedia melalui model AI yang dipilih dan skill Android Kotlin Reviewer di menu Skill & Plugin. Integrasi Codex khusus belum tersedia.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Penyimpanan" -> {
-                            Text("${state.chats.size} percakapan tersimpan secara lokal.", color = MainText, fontSize = 13.sp)
-                            Text("Lampiran biner tidak disimpan permanen di riwayat pada versi ini.", color = SubText, fontSize = 11.sp)
-                            TextButton(onClick = { activeSection = ""; confirmClear = true }) {
-                                Text("Hapus seluruh riwayat", color = Color(0xFFFFA8A8))
-                            }
-                        }
-                        "Pusat privasi" -> {
-                            Text("API key dienkripsi di perangkat menggunakan Android Keystore. Isi pesan dan file yang dikirim akan diteruskan ke provider AI yang kamu pilih untuk diproses.", color = SubText, fontSize = 12.sp)
-                            Text("Riwayat percakapan disimpan lokal dan tidak disinkronkan ke cloud oleh Tein AI.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Riwayat dan data" -> {
-                            Text("Hapus riwayat akan menghapus percakapan lokal dari perangkat ini.", color = SubText, fontSize = 12.sp)
-                            TextButton(onClick = { activeSection = ""; confirmClear = true }) {
-                                Text("Hapus seluruh riwayat", color = Color(0xFFFFA8A8))
-                            }
-                        }
-                        "Kontrol iklan" -> {
-                            Text("Tein AI tidak menampilkan iklan pada versi ini dan tidak memiliki personalisasi iklan.", color = SubText, fontSize = 12.sp)
-                        }
-                        "Tentang Tein AI" -> {
-                            Text("Tein AI 2.4.0", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Package: com.tein.ai", color = SubText, fontSize = 12.sp)
-                            Text("Dibuat menggunakan Kotlin dan Jetpack Compose.", color = SubText, fontSize = 12.sp)
-                        }
-                        else -> Text("Pengaturan ini belum tersedia.", color = SubText, fontSize = 12.sp)
                     }
                 }
             },
             confirmButton = {
-                if (title == "Keamanan dan masuk") {
-                    TextButton(onClick = {
-                        onWebClient(webClientId)
-                        if (webClientId.isNotBlank()) onGoogleSignIn(webClientId)
-                    }) {
-                        Text(if (state.googleEmail.isBlank()) "Masuk dengan Google" else "Ganti akun", color = Accent)
+                TextButton(onClick = { onMode(selectedMode); activeSection = "" }) {
+                    Text("Simpan", color = Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeSection = "" }) { Text("Batal", color = SubText) }
+            }
+        )
+        "google" -> AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text("Keamanan dan akun Google", color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        "Account Picker mengambil identitas Google pada perangkat. Versi ini tidak menyinkronkan chat ke server.",
+                        color = SubText, fontSize = 11.sp
+                    )
+                    OutlinedTextField(
+                        value = webClientId,
+                        onValueChange = { webClientId = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Google Web Client ID") },
+                        placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MainText, unfocusedTextColor = MainText,
+                            focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                        )
+                    )
+                    if (state.googleEmail.isNotBlank()) {
+                        Text("Terpilih: ${state.googleEmail}", color = Color(0xFF9DD6A7), fontSize = 11.sp)
                     }
-                } else {
-                    TextButton(onClick = { onMode(selectedMode); activeSection = "" }) {
-                        Text("Selesai", color = Accent)
-                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onWebClient(webClientId)
+                    if (webClientId.isNotBlank()) onGoogleSignIn(webClientId)
+                    activeSection = ""
+                }) {
+                    Text("Pilih akun Google", color = Accent)
                 }
             },
             dismissButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (title == "Keamanan dan masuk" && state.googleEmail.isNotBlank()) {
-                        TextButton(onClick = onGoogleSignOut) { Text("Keluar", color = Color(0xFFFFA8A8)) }
+                    if (state.googleEmail.isNotBlank()) {
+                        TextButton(onClick = onGoogleSignOut) {
+                            Text("Lepas", color = Color(0xFFFFA8A8))
+                        }
                     }
                     TextButton(onClick = { activeSection = "" }) { Text("Tutup", color = SubText) }
                 }
+            }
+        )
+        "history" -> AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text("Riwayat dan data", color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("${state.chats.size} percakapan disimpan di penyimpanan lokal aplikasi.", color = MainText, fontSize = 12.sp)
+                    Text("Menghapus riwayat tidak menghapus API key yang tersimpan.", color = SubText, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeSection = ""; confirmClear = true }) {
+                    Text("Hapus riwayat", color = Color(0xFFFFA8A8))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeSection = "" }) { Text("Tutup", color = Accent) }
+            }
+        )
+        "privacy" -> AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text("Privasi dan keamanan", color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("API key dienkripsi di perangkat menggunakan Android Keystore.", color = MainText, fontSize = 12.sp)
+                    Text("Percakapan disimpan lokal. Teks dan lampiran yang dikirim diteruskan ke provider AI yang dipilih untuk diproses.", color = SubText, fontSize = 11.sp)
+                    Text("Tein AI tidak menyinkronkan riwayat ke server pada versi ini.", color = SubText, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeSection = "" }) { Text("Mengerti", color = Accent) }
+            }
+        )
+        "about" -> AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text("Tentang Tein AI", color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tein AI 3.0.0", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Native Android · Kotlin · Jetpack Compose", color = SubText, fontSize = 11.sp)
+                    Text("Package: com.tein.ai", color = SubText, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeSection = "" }) { Text("Tutup", color = Accent) }
             }
         )
     }
@@ -1399,7 +1339,7 @@ private fun SettingsPage(
             onDismissRequest = { confirmClear = false },
             containerColor = PanelRaised,
             title = { Text("Hapus seluruh riwayat?", color = MainText) },
-            text = { Text("Semua percakapan lokal akan dihapus. Tindakan ini tidak dapat dibatalkan.", color = SubText) },
+            text = { Text("Semua percakapan lokal akan dihapus. API key tetap tersimpan.", color = SubText) },
             confirmButton = {
                 TextButton(onClick = { onClearHistory(); confirmClear = false }) {
                     Text("Hapus", color = Color(0xFFFFA8A8))
@@ -1420,17 +1360,32 @@ private fun SettingsNavigationRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = MainText, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = SubText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, tint = MainText, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle, color = SubText, fontSize = 10.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        Icon(Icons.Default.ChevronRight, null, tint = SubText, modifier = Modifier.size(20.dp))
+        Icon(Icons.Default.ChevronRight, null, tint = SubText, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1438,9 +1393,9 @@ private fun SettingsNavigationRow(
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Panel).border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .padding(15.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(Panel).border(1.dp, Hairline, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
         content = content
     )
 }
