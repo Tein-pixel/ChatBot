@@ -138,16 +138,12 @@ private fun ChatScreen(vm: ChatViewModel) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val clipboard = LocalClipboardManager.current
-    var draftCache by rememberSaveable { mutableStateOf(HashMap<String, String>()) }
     var draft by remember(state.currentChatId) {
-        mutableStateOf(draftCache[state.currentChatId].orEmpty())
+        mutableStateOf(vm.getDraft(state.currentChatId))
     }
     fun updateDraft(value: String) {
         draft = value
-        val updated = HashMap(draftCache)
-        if (value.isEmpty()) updated.remove(state.currentChatId)
-        else updated[state.currentChatId] = value
-        draftCache = updated
+        vm.saveDraft(state.currentChatId, value)
     }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var apiManagerOpen by rememberSaveable { mutableStateOf(false) }
@@ -187,7 +183,6 @@ private fun ChatScreen(vm: ChatViewModel) {
             try {
                 val backup = withContext(Dispatchers.IO) { readBackupText(context, uri) }
                 val count = vm.importChatsJson(backup)
-                draftCache = HashMap()
                 draft = ""
                 Toast.makeText(context, "$count percakapan berhasil diimpor.", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
