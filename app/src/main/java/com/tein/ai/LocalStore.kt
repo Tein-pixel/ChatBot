@@ -25,14 +25,35 @@ class LocalStore(context: Context) {
     }
     fun clearGoogleAccount() { prefs.edit().remove("google_name").remove("google_email").apply() }
 
-    fun getSkills(): List<PromptSkill> = try {
-        val array = JSONArray(prefs.getString("skills", "[]") ?: "[]")
-        (0 until array.length()).mapNotNull { i ->
-            array.optJSONObject(i)?.let {
-                PromptSkill(it.optString("id"), it.optString("name"), it.optString("instructions"))
-            }
+    fun getSkills(): List<PromptSkill> {
+        if (!prefs.contains("skills")) {
+            return listOf(
+                PromptSkill(
+                    id = "builtin-gemini-api-engineer",
+                    name = "Gemini API Engineer",
+                    instructions = "Bantu merancang integrasi Gemini dengan API key milik pengguna. Gunakan daftar model hasil refresh dan dokumentasi resmi terbaru; jangan menebak model atau kemampuan. Perhatikan streaming, multi-turn context, multimodal input, validasi respons, penanganan kuota, privasi data, dan error yang dapat dipahami pengguna. Jelaskan bila suatu fitur belum didukung."
+                ),
+                PromptSkill(
+                    id = "builtin-android-kotlin-reviewer",
+                    name = "Android Kotlin Reviewer",
+                    instructions = "Tinjau kode Kotlin dan Jetpack Compose secara teliti. Pertahankan fitur yang sudah ada, cari penyebab bug dari log dan alur state, periksa coroutine lifecycle, permission, kompatibilitas Android, keamanan penyimpanan, dan aksesibilitas. Berikan perubahan minimal yang bisa diuji."
+                ),
+                PromptSkill(
+                    id = "builtin-study-tutor",
+                    name = "Study Tutor",
+                    instructions = "Jelaskan materi dengan bahasa yang mudah dipahami, runtut, dan tidak bertele-tele. Gunakan contoh sederhana, tanyakan satu pertanyaan latihan bila membantu, dan bedakan fakta yang diketahui dari hal yang belum pasti."
+                )
+            )
         }
-    } catch (_: Exception) { emptyList() }
+        return try {
+            val array = JSONArray(prefs.getString("skills", "[]") ?: "[]")
+            (0 until array.length()).mapNotNull { i ->
+                array.optJSONObject(i)?.let {
+                    PromptSkill(it.optString("id"), it.optString("name"), it.optString("instructions"))
+                }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
 
     fun saveSkill(skill: PromptSkill) {
         val array = JSONArray()
