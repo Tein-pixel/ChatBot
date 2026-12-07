@@ -57,6 +57,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // Stream callbacks run on Dispatchers.IO while UI actions run on Main.
     private val activeChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val invalidatedChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    // Drafts stay in the ViewModel instead of SavedState Bundle to avoid oversized
+    // Activity state when a user is composing a large code prompt.
+    private val draftsByChatId = mutableMapOf<String, String>()
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -100,6 +103,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (resolved != saved) local.setModel(resolved)
         return resolved
+    }
+
+    fun getDraft(chatId: String): String = draftsByChatId[chatId].orEmpty()
+
+    fun saveDraft(chatId: String, value: String) {
+        if (value.isEmpty()) draftsByChatId.remove(chatId)
+        else draftsByChatId[chatId] = value
     }
 
     private fun currentSession(): ChatSession =
@@ -156,6 +166,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteChat(id: String) {
         if (activeChatStreams.remove(id)) invalidatedChatStreams.add(id)
+        draftsByChatId.remove(id)
         local.deleteChat(id)
         val remaining = _state.value.chats.filterNot { it.id == id }
         val next = remaining.firstOrNull()
@@ -220,6 +231,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllChats() {
         invalidatedChatStreams.addAll(activeChatStreams)
         activeChatStreams.clear()
+        draftsByChatId.clear()
         local.clearChats()
         _state.value = _state.value.copy(
             chats = emptyList(),
@@ -245,6 +257,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             count to local.getChats()
         }
         val chats = result.second
+        draftsByChatId.clear()
         val current = chats.firstOrNull()
         _state.value = _state.value.copy(
             chats = chats,
