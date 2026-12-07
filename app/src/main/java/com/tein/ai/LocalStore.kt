@@ -17,7 +17,7 @@ class LocalStore(context: Context) {
     }
 
     fun getFallbackOrder(): List<String> {
-        val stored = prefs.getString("auto_fallback_order", null) ?: return FallbackTarget.defaults.map { it.id }
+        val stored = prefs.getString("auto_fallback_order", null) ?: return FallbackTarget.defaults.take(12).map { it.id }
         return try {
             val array = JSONArray(stored)
             val ids = (0 until array.length()).map { array.optString(it) }
