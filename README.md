@@ -1,12 +1,12 @@
 # Tein AI
 
-**Current release: 2.4.0.** Optional Auto Fallback can continue an interrupted response with another configured provider/model. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
+**Current release: 3.0.0.** Adds OpenAI Responses API support, a refreshed free-model catalog, long-press message actions, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
 
 
 Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
 
 ## Fitur
-- Multi-provider: Google Gemini, Groq, dan OpenRouter.
+- Multi-provider: Google Gemini, Groq, OpenRouter, dan OpenAI. Gemini/OpenRouter have free-tier routes; Groq/OpenAI API models are paid.
 - Streaming response (SSE), pemilih model dan ID model kustom.
 - API key disimpan terenkripsi memakai Android Keystore (AES-GCM).
 - Riwayat chat lokal, edit pesan pengguna, salin jawaban, dan system prompt.
@@ -34,13 +34,15 @@ gradle --no-daemon assembleDebug
 ## Konfigurasi provider
 Masukkan API Key melalui Pengaturan di aplikasi. Key tidak disimpan di repository. Model dapat dipilih dari daftar atau diisi manual.
 
-- Gemini: Google AI Studio API key.
-- Groq: Groq API key.
-- OpenRouter: OpenRouter API key.
+- Gemini: Google AI Studio API key. The picker only lists known free-tier chat models still exposed by the key's model endpoint.
+- Groq: Groq API key. GPT-OSS API usage is billed per token and is excluded from free Auto Fallback.
+- OpenRouter: OpenRouter API key. The picker only lists :free chat variants with zero input/output prices and text support.
+- OpenAI: OpenAI API key. Accessible GPT models are discovered from the account and called using the Responses API. API billing is separate from ChatGPT; a ChatGPT Free plan does not include automatic API credits. OpenAI is excluded from free Auto Fallback.
 
 Catatan dukungan lampiran:
-- Gemini menerima gambar dan PDF inline.
-- Groq/OpenRouter menerima gambar melalui format vision-compatible bila model yang dipilih mendukungnya.
+- Gemini accepts images and PDFs on models that support those inputs.
+- OpenRouter image input is offered only when current model metadata indicates image support.
+- OpenAI Responses API accepts text and images on compatible GPT models. PDF processing remains through Gemini in this version.
 - PDF dikirim langsung sebagai file hanya melalui Gemini pada versi awal ini.
 - File teks diparsing lokal dan ditambahkan sebagai konteks prompt.
 
