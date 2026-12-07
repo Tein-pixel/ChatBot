@@ -60,17 +60,46 @@ class AiProviderClient {
                         }
                     }
                 }
-                AiProvider.GROQ, AiProvider.OPENROUTER -> {
+                AiProvider.GROQ -> {
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
-                            val id = items.optJSONObject(i)?.optString("id").orEmpty()
-                            if (id.isNotBlank()) add(id)
+                            val item = items.optJSONObject(i) ?: continue
+                            val id = item.optString("id")
+                            val active = !item.has("active") || item.optBoolean("active", true)
+                            val chatModel = !id.contains("whisper", ignoreCase = true) &&
+                                !id.contains("orpheus", ignoreCase = true) &&
+                                !id.contains("guard", ignoreCase = true)
+                            if (id.isNotBlank() && active && chatModel) add(id)
                         }
                     }
                 }
+                AiProvider.OPENROUTER -> {
+                    val items = root.optJSONArray("data") ?: JSONArray()
+                    buildList {
+                        // Free variants are explicitly suffixed with :free.
+                        for (i in 0 until items.length()) {
+                            val item = items.optJSONObject(i) ?: continue
+                            val id = item.optString("id")
+                            val pricing = item.optJSONObject("pricing") ?: JSONObject()
+                            val promptPrice = pricing.optString("prompt")
+                            val completionPrice = pricing.optString("completion")
+                            val freeVariant = id.endsWith(":free")
+                            val zeroPriced = promptPrice == "0" && completionPrice == "0"
+                            if (id.isNotBlank() && freeVariant && zeroPriced) add(id)
+                        }
+                        // This router automatically chooses a compatible free chat model.
+                        add("openrouter/free")
+                    }
+                }
             }
-            models.distinct().sorted().take(150)
+            when (provider) {
+                AiProvider.OPENROUTER -> {
+                    val router = listOf("openrouter/free")
+                    router + models.filterNot { it == "openrouter/free" }.distinct().sorted()
+                }
+                else -> models.distinct().sorted().take(150)
+            }
         }
     }
 
