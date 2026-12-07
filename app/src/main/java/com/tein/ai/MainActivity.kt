@@ -86,9 +86,6 @@ class MainActivity : ComponentActivity() {
                 val vm: ChatViewModel = viewModel()
                 var showSplash by remember { mutableStateOf(true) }
                 LaunchedEffect(Unit) { delay(220); showSplash = false }
-                AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
-                    SplashScreen()
-                }
                 Box(Modifier.fillMaxSize()) {
                     ChatScreen(vm)
                     AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
