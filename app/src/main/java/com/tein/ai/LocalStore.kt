@@ -11,6 +11,31 @@ class LocalStore(context: Context) {
     fun setProvider(value: AiProvider) { prefs.edit().putString("provider", value.id).apply() }
     fun getModel() = prefs.getString("model", getProvider().defaultModel) ?: getProvider().defaultModel
     fun setModel(value: String) { prefs.edit().putString("model", value.trim()).apply() }
+    fun isAutoFallbackEnabled() = prefs.getBoolean("auto_fallback_enabled", false)
+    fun setAutoFallbackEnabled(value: Boolean) {
+        prefs.edit().putBoolean("auto_fallback_enabled", value).apply()
+    }
+
+    fun getFallbackOrder(): List<String> {
+        val stored = prefs.getString("auto_fallback_order", null) ?: return FallbackTarget.defaults.map { it.id }
+        return try {
+            val array = JSONArray(stored)
+            val ids = (0 until array.length()).map { array.optString(it) }
+            val validIds = FallbackTarget.defaults.map { it.id }
+            (ids.filter { it in validIds } + validIds.filterNot { it in ids }).distinct()
+        } catch (_: Exception) {
+            FallbackTarget.defaults.map { it.id }
+        }
+    }
+
+    fun setFallbackOrder(value: List<String>) {
+        val validIds = FallbackTarget.defaults.map { it.id }
+        val normalized = (value.filter { it in validIds } + validIds.filterNot { it in value }).distinct()
+        val array = JSONArray()
+        normalized.forEach { array.put(it) }
+        prefs.edit().putString("auto_fallback_order", array.toString()).apply()
+    }
+
     fun getMode() = ResponseMode.fromId(prefs.getString("mode", "balanced") ?: "balanced")
     fun setMode(value: ResponseMode) { prefs.edit().putString("mode", value.id).apply() }
     fun getSystemPrompt() = prefs.getString("system_prompt", "") ?: ""
