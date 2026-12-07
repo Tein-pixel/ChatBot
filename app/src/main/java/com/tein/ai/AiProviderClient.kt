@@ -56,7 +56,8 @@ class AiProviderClient {
                                 methods.optString(it) == "generateContent"
                             }
                             val name = item.optString("name").removePrefix("models/")
-                            if (supportsGenerate && name.isNotBlank()) add(name)
+                            // Gemini's currently documented standard free-tier chat model.
+                            if (supportsGenerate && name == "gemini-3.8-flash") add(name)
                         }
                     }
                 }
