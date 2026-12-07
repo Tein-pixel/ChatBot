@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build terakhir yang mengubah kode aplikasi: #110** · **7 Desember 2026**
+**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build kode aplikasi terbaru: #116** · **7 Desember 2026**
 
 Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
@@ -11,7 +11,7 @@ Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jet
 
 ## Tautan penting
 
-- [Build kode aplikasi 3.3.1 — GitHub Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
+- [Build kode aplikasi terbaru — GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221)
 - [Riwayat perubahan](CHANGELOG.md)
 - [Dokumentasi Auto Fallback](docs/AUTO_FALLBACK.md)
 - [Catatan review repositori dan integrasi](docs/REPOSITORY_REVIEW.md)
@@ -35,8 +35,9 @@ Pemilih model menyediakan penyegaran katalog dan input ID model manual. Model ya
 
 - Jawaban AI dialirkan bertahap melalui **Server-Sent Events (SSE)**, bukan ditampilkan hanya setelah seluruh jawaban selesai.
 - Tersedia mode **Cepat**, **Berpikir**, dan **Berpikir lebih keras**. Permintaan reasoning native digunakan hanya pada model/provider yang mendukungnya.
-- Composer mendukung teks multiline. Tombol **Enter** menambahkan baris baru; tombol panah adalah aksi kirim.
-- Tinggi composer bertambah mengikuti isi sampai batas tampilan. Setelah batas tercapai, teks tetap dapat digulir di dalam kolom.
+- Composer menggunakan dua area terpisah: editor teks multiline di bagian atas dan baris kontrol tetap di bagian bawah. Tombol lampiran, Berpikir, info, dan panah kirim tidak ikut bergeser mengikuti tinggi teks.
+- Tinggi editor bertambah mengikuti isi hingga maksimum enam baris (144 dp). Setelah batas tercapai, teks tetap dapat digulir di dalam editor; placeholder dan kursor dimulai sejajar dari bagian atas.
+- Tombol **Enter** menambahkan baris baru; tombol panah adalah satu-satunya aksi kirim.
 - Indentasi dan baris baru pada prompt/kode dipertahankan ketika pesan dikirim.
 - Riwayat percakapan disimpan lokal. Aplikasi membuka obrolan baru saat dijalankan ulang; percakapan lama tetap tersedia di drawer dan dibuka saat dipilih.
 - Pesan pengguna dapat diedit; pesan/jawaban dapat disalin. Tersedia penghapusan percakapan dan penghapusan seluruh riwayat.
@@ -109,7 +110,7 @@ APK debug dihasilkan di:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Untuk build terbaru, buka [Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127), lalu unduh artifact **Tein-AI-v3.3.1-debug-run110**. Workflow juga memverifikasi tanda tangan APK sebelum mengunggah artifact.
+Build kode aplikasi terbaru ada di [GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221). Setelah workflow berstatus berhasil, unduh artifact **Tein-AI-v3.3.1-debug-run116** dari bagian Artifacts. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
 
 ## Keamanan, privasi, dan batasan
 
