@@ -95,6 +95,10 @@ class LocalStore(context: Context) {
         prefs.edit().putString("chat_history", array.toString()).apply()
     }
 
+    fun clearChats() {
+        prefs.edit().remove("chat_history").apply()
+    }
+
     private fun ChatSession.toJson(): JSONObject {
         val messageArray = JSONArray()
         messages.forEach { m ->
