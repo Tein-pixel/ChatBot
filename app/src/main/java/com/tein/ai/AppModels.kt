@@ -8,14 +8,20 @@ enum class AiProvider(
     val defaultModel: String,
     val models: List<String>
 ) {
-    GEMINI("gemini", "Gemini", "gemini-2.5-flash", listOf(
-        "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"
+    GEMINI("gemini", "Gemini", "gemini-3.8-flash", listOf(
+        "gemini-3.8-flash"
     )),
-    GROQ("groq", "Groq", "llama-3.3-70b-versatile", listOf(
-        "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "meta-llama/llama-4-scout-17b-16e-instruct"
+    GROQ("groq", "Groq", "openai/gpt-oss-20b", listOf(
+        "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"
     )),
-    OPENROUTER("openrouter", "OpenRouter", "openrouter/auto", listOf(
-        "openrouter/auto", "openai/gpt-4o-mini", "google/gemini-2.5-flash"
+    OPENROUTER("openrouter", "OpenRouter", "openrouter/free", listOf(
+        "openrouter/free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "baidu/ernie-5.5-flash-preview:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b:free",
+        "recursive/flint-1.1:free",
+        "liquid/lfm3-1.7b:free"
     ));
 
     companion object {
