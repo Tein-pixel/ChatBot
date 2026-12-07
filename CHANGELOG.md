@@ -6,7 +6,7 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 
 **Status:** versi aplikasi saat ini  
 **versionCode:** 14  
-**Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** GitHub Actions [#116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221)
+**Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** [GitHub Actions untuk branch `main`](https://github.com/Tein-pixel/ChatBot/actions)
 
 ### Ditambahkan
 - DeepSeek V4.1 Flash 1017 ke katalog OpenRouter menggunakan ID model berbayar `deepseek/deepseek-v4.1-flash-1017`. Model ini tetap dapat dipilih manual, tetapi tidak dimasukkan ke Auto Fallback gratis.
@@ -34,7 +34,7 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 - Input panjang yang sebelumnya tenggelam/tidak sejajar karena editor dan tombol kontrol ditempatkan di satu baris yang sama.
 
 ### Catatan build
-Build #116 adalah workflow untuk refactor composer pada source saat ini. Hasil akhir kompilasi APK, verifikasi tanda tangan, dan unggah artifact dapat diperiksa langsung pada [GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221). Keberhasilan pipeline tidak menggantikan pengujian langsung pada perangkat.
+Workflow Android APK berjalan otomatis pada setiap push ke `main`. Periksa run terbaru di [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions) untuk status kompilasi, verifikasi tanda tangan, dan artifact. Keberhasilan pipeline tidak menggantikan pengujian langsung pada perangkat.
 
 ## [3.3.0] — 2026-12-07
 
@@ -97,6 +97,6 @@ Build #116 adalah workflow untuk refactor composer pada source saat ini. Hasil a
 
 ## Catatan versi dan cakupan
 
-- Versi aplikasi pada source saat ini adalah **3.3.1** dengan **versionCode 14**. Build #116 tetap memakai versi aplikasi 3.3.1; nomor build tidak otomatis menaikkan `versionName`.
+- Versi aplikasi pada source saat ini adalah **3.3.1** dengan **versionCode 14**. Build terbaru tetap memakai versi aplikasi 3.3.1; nomor build tidak otomatis menaikkan `versionName`.
 - Daftar model dan status Free Tier dapat berubah mengikuti API, harga, kuota, dan kebijakan provider.
 - Changelog merangkum perubahan yang terlihat pada source, dokumentasi, dan riwayat commit repository. Fitur yang pernah dibahas tetapi belum ada dalam source tidak dicatat sebagai fitur yang sudah dirilis.

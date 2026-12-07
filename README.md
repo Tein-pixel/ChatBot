@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build kode aplikasi terbaru: #116** · **7 Desember 2026**
+**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build kode aplikasi terbaru: branch `main`** · **7 Desember 2026**
 
 Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
@@ -11,7 +11,7 @@ Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jet
 
 ## Tautan penting
 
-- [Build kode aplikasi terbaru — GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221)
+- [Lihat workflow dan build APK terbaru — GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
 - [Riwayat perubahan](CHANGELOG.md)
 - [Dokumentasi Auto Fallback](docs/AUTO_FALLBACK.md)
 - [Catatan review repositori dan integrasi](docs/REPOSITORY_REVIEW.md)
@@ -110,7 +110,7 @@ APK debug dihasilkan di:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Build kode aplikasi terbaru ada di [GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221). Setelah workflow berstatus berhasil, unduh artifact **Tein-AI-v3.3.1-debug-run116** dari bagian Artifacts. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
+Buka [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions), pilih run **Android APK** terbaru yang berstatus berhasil, lalu unduh artifact `Tein-AI-v3.3.1-debug-run<NOMOR_BUILD>`. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
 
 ## Keamanan, privasi, dan batasan
 
