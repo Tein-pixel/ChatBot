@@ -1,38 +1,39 @@
-# Auto Fallback
+# Auto Fallback · Tein AI 3.0.0
 
-Tein AI v2.4.0 adds an optional model failover chain.
+Auto Fallback only uses model routes with a documented $0 API tier. It never switches automatically to paid Groq or OpenAI API models.
 
-## Default primary model
+## Free-tier fallback order
 
-- Gemini `gemini-3.5-flash` — first choice for fast responses.
+1. Gemini `gemini-3.8-flash` — latest standard free-tier Flash model.
+2. Gemini `gemini-3.6-flash` — previous-generation free-tier Flash model.
+3. OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` — long-context reasoning, planning and coding.
+4. OpenRouter `baidu/ernie-5.5-flash-preview:free` — fast coding/agent preview model.
+5. OpenRouter `nvidia/nemotron-3.5-super-vl:free` — multimodal text/image/document model.
+6. OpenRouter `nvidia/nemotron-3.5-lightning:free` — high-throughput chat model.
+7. OpenRouter `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` — multimodal lightweight route.
+8. OpenRouter `recursive/flint-v1.1:free` — coding-agent specialist.
+9. OpenRouter `google/gemma-4-26b-a4b-it:free` — general multimodal assistant.
+10. Gemini `gemini-3.5-flash`.
+11. Gemini `gemini-3.5-flash-lite`.
+12. Gemini `gemini-3-flash-preview`.
+13. OpenRouter `openrouter/free` — last free-model router.
 
-## Fallback order
+The picker refreshes the provider's live model endpoint. Gemini choices are restricted to models documented with $0 Standard input/output and must also appear in the user's API model endpoint. OpenRouter choices require an ID ending in `:free`, zero input/output prices, text input/output support and a chat-compatible model type. Decision-only, tool-call-only, embedding, reranking, transcription, audio and image-generation endpoints are excluded.
 
-1. Groq `openai/gpt-oss-20b`
-2. OpenRouter `nvidia/nemotron-3.5-lightning:free`
-3. Groq `openai/gpt-oss-120b`
-4. OpenRouter `google/gemma-4-31b-it:free`
-5. Gemini `gemini-3.8-flash`
-6. OpenRouter `openrouter/free` — final free-router fallback
+## Billing and free-tier limits
 
-The order is stored locally and can be changed in **Kelola API & Model → Auto Fallback**.
+- Gemini Free Tier offers no-cost input/output on selected models, subject to Google's account-specific model availability and quota.
+- OpenRouter `:free` endpoints are $0 per token, but limited to 20 requests/minute and 50 requests/day on the free tier. Failed attempts also count toward the daily limit. Some no-cost models without the `:free` suffix can still require a funded balance, so Tein AI excludes them.
+- Groq GPT-OSS API models are billed per token and are not part of free Auto Fallback.
+- OpenAI API billing is separate from ChatGPT. A ChatGPT Free plan does not automatically include API credits; OpenAI models are excluded from free Auto Fallback.
+- Tein AI does not generate keys or bypass provider quotas. Only keys entered by the user are used.
 
-## Activation and provider keys
+## Failover behavior
 
-Auto Fallback is off by default. When enabled, the app reads the API key for each provider from its encrypted local store. A target without a saved provider key is skipped. Add a key for Gemini, Groq and/or OpenRouter in Kelola API & Model to make those providers available to the fallback chain.
+Each configured free route is attempted at most once per message. The app can continue after rate limits, quota/authentication errors, unavailable models, transient server errors, network failures and context-size errors. A provider with a rejected key is skipped for the remaining attempts.
 
-## When failover happens
+When a model stops after partial output, the app retains the received text and passes the original conversation plus a continuation instruction to the next model. The app cannot guarantee model uptime, response speed, quality or provider quotas.
 
-The app tries the next target after provider rate limits or quota errors (HTTP 429), insufficient billing/credit (402), authentication errors on that provider (401/403; other providers are still tried), unavailable model/endpoints (404), transient server errors (408/5xx), network I/O failures, and context/token-size errors when the provider reports them.
+## Privacy
 
-A failure that happens after partial output is handled by passing the original conversation, the partial assistant response, and a continuation instruction to the next model. New output is appended to the partial answer so already-received text is kept. The app does not retry indefinitely: it iterates through the configured list once, and skips the rest of a provider after a key/billing rejection.
-
-## Cost and availability
-
-- Gemini 3.5 Flash is listed on Google's Gemini API Free Tier, subject to quota and model availability.
-- OpenRouter Nemotron 3.5 Lightning `:free`, Gemma 4 31B `:free`, and `openrouter/free` are free endpoints, but are rate-limited and may be unavailable temporarily.
-- Groq's GPT-OSS models are supported by the Groq API, but Groq documentation displays per-token pricing. Depending on account/plan, these fallback attempts may incur charges. Auto Fallback does not bypass provider billing or quotas.
-
-## Safety and limitations
-
-Fallback uses the API keys already entered by the user; it does not fetch public keys or create new provider accounts. The active provider/model is shown in the chat status banner after a switch. Model availability, response quality, speed and quota are controlled by each provider and cannot be guaranteed by the app.
+API keys are encrypted on the device with Android Keystore. Messages and attachments are sent to the selected AI provider for processing.
