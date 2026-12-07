@@ -44,7 +44,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/cmdline-tools/16.0/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          sdkmanager --version
+          test -x "$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
 
       - name: Install Android 35 packages
         run: |
