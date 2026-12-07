@@ -39,7 +39,11 @@ data class ChatUiState(
     val availableModels: List<String> = emptyList(),
     val availableModelsProvider: AiProvider? = null,
     val isLoadingModels: Boolean = false,
-    val modelListError: String = ""
+    val modelListError: String = "",
+    val autoFallbackEnabled: Boolean = false,
+    val fallbackOrder: List<String> = FallbackTarget.defaults.map { it.id },
+    val configuredProviders: Set<AiProvider> = emptySet(),
+    val fallbackNotice: String = ""
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,6 +67,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             model = resolveSavedModel(provider),
             mode = local.getMode(),
             hasApiKey = secrets.has(provider),
+            autoFallbackEnabled = local.isAutoFallbackEnabled(),
+            fallbackOrder = local.getFallbackOrder(),
+            configuredProviders = AiProvider.entries.filter { secrets.has(it) }.toSet(),
             skills = local.getSkills(),
             activeSkillId = local.getActiveSkillId(),
             systemPrompt = local.getSystemPrompt(),
@@ -78,6 +85,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val saved = local.getModel().trim()
         val obsoleteIds = setOf(
             "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash",
+            "gemini-3.8-flash", "gemini-3.7-flash",
             "llama-3.3-70b-versatile", "openrouter/auto",
             "openai/gpt-4o-mini", "google/gemini-2.5-flash"
         )
@@ -156,7 +164,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         local.setModel(model)
         _state.value = _state.value.copy(
             provider = provider, model = model, hasApiKey = secrets.has(provider), error = "",
-            availableModels = provider.models, availableModelsProvider = provider, modelListError = ""
+            availableModels = provider.models, availableModelsProvider = provider, modelListError = "",
+            fallbackNotice = ""
         )
     }
 
@@ -168,6 +177,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun setMode(value: ResponseMode) {
         local.setMode(value)
         _state.value = _state.value.copy(mode = value)
+    }
+
+    fun setAutoFallbackEnabled(enabled: Boolean) {
+        local.setAutoFallbackEnabled(enabled)
+        _state.value = _state.value.copy(autoFallbackEnabled = enabled, fallbackNotice = "")
+    }
+
+    fun moveFallbackTarget(fromIndex: Int, toIndex: Int) {
+        val current = _state.value.fallbackOrder
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val mutable = current.toMutableList()
+        val item = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, item)
+        local.setFallbackOrder(mutable)
+        _state.value = _state.value.copy(fallbackOrder = local.getFallbackOrder())
     }
 
     fun clearAllChats() {
@@ -214,7 +238,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveApiKey(value: String) {
         secrets.save(_state.value.provider, value)
-        _state.value = _state.value.copy(hasApiKey = secrets.has(_state.value.provider), error = "")
+        _state.value = _state.value.copy(
+            hasApiKey = secrets.has(_state.value.provider),
+            configuredProviders = AiProvider.entries.filter { secrets.has(it) }.toSet(),
+            error = ""
+        )
     }
 
     fun addAttachment(uri: Uri) {
@@ -293,8 +321,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val text = rawText.trim()
         val current = _state.value
         if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return
-        if (!current.hasApiKey) {
-            _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} melalui Kelola API & Model.")
+
+        val primaryKey = secrets.read(current.provider).orEmpty()
+        val fallbackTargets = if (current.autoFallbackEnabled) {
+            current.fallbackOrder.mapNotNull { id ->
+                val parts = id.split("|", limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                val provider = AiProvider.fromId(parts[0])
+                val key = secrets.read(provider).orEmpty()
+                if (key.isBlank()) return@mapNotNull null
+                val target = FallbackTarget.defaults.firstOrNull { it.id == id } ?: return@mapNotNull null
+                Triple(provider, parts[1], key) to target
+            }
+        } else emptyList()
+
+        if (primaryKey.isBlank() && fallbackTargets.isEmpty()) {
+            _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} atau simpan API Key provider cadangan untuk Auto Fallback.")
             return
         }
 
@@ -317,18 +359,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = true,
+            fallbackNotice = "",
             error = ""
         )
         updateMessages(messages)
 
-        // Freeze request data. Navigating to another conversation must not alter this stream.
         val requestState = _state.value
         val targetChatId = requestState.currentChatId
         activeChatStreams.add(targetChatId)
         val requestMessages = messages.dropLast(1)
-        val requestProvider = requestState.provider
-        val requestModel = requestState.model
-        val requestApiKey = secrets.read(requestProvider).orEmpty()
         val skill = requestState.skills.firstOrNull { it.id == requestState.activeSkillId }
         val requestPrompt = buildString {
             append(requestState.systemPrompt)
@@ -336,60 +375,127 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 .append("\n").append(skill.instructions)
         }
         val requestMode = requestState.mode
-        var streamedMessages = messages.toMutableList()
-
-        viewModelScope.launch {
-            try {
-                val answer = api.stream(
-                    provider = requestProvider,
-                    apiKey = requestApiKey,
-                    model = requestModel,
-                    messages = requestMessages,
-                    systemPrompt = requestPrompt,
-                    mode = requestMode
-                ) { delta ->
-                    val index = streamedMessages.indexOfLast { it.role == "assistant" }
-                    if (index >= 0) {
-                        streamedMessages[index] = streamedMessages[index].copy(
-                            content = streamedMessages[index].content + delta
-                        )
-                        if (targetChatId !in invalidatedChatStreams) {
-                            updateChatMessages(targetChatId, streamedMessages)
-                        }
-                    }
-                }
-
-                val finalMessages = streamedMessages.toMutableList()
-                val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
-                if (assistantIndex >= 0) finalMessages[assistantIndex] =
-                    finalMessages[assistantIndex].copy(content = answer)
-                if (targetChatId !in invalidatedChatStreams) {
-                    updateChatMessages(targetChatId, finalMessages)
-                }
-                activeChatStreams.remove(targetChatId)
-                invalidatedChatStreams.remove(targetChatId)
-                if (_state.value.currentChatId == targetChatId) {
-                    _state.value = _state.value.copy(isStreaming = false, error = "")
-                }
-            } catch (e: Exception) {
-                val finalMessages = streamedMessages.toMutableList()
-                val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
-                if (assistantIndex >= 0 && finalMessages[assistantIndex].content.isBlank()) {
-                    finalMessages.removeAt(assistantIndex)
-                }
-                if (targetChatId !in invalidatedChatStreams) {
-                    updateChatMessages(targetChatId, finalMessages)
-                }
-                activeChatStreams.remove(targetChatId)
-                invalidatedChatStreams.remove(targetChatId)
-                if (_state.value.currentChatId == targetChatId) {
-                    _state.value = _state.value.copy(
-                        isStreaming = false,
-                        error = e.message ?: "Terjadi kesalahan saat menghubungi AI."
-                    )
-                }
+        val primaryProvider = requestState.provider
+        val primaryModel = requestState.model
+        val candidates = mutableListOf<Triple<AiProvider, String, String>>()
+        if (primaryKey.isNotBlank()) candidates.add(Triple(primaryProvider, primaryModel, primaryKey))
+        fallbackTargets.forEach { (route, _) ->
+            if (candidates.none { it.first == route.first && it.second == route.second }) {
+                candidates.add(route)
             }
         }
+
+        var streamedMessages = messages.toMutableList()
+        viewModelScope.launch {
+            val failedProviders = mutableSetOf<AiProvider>()
+            val attempted = mutableListOf<String>()
+            val accumulated = StringBuilder()
+            var lastFailure: Exception? = null
+            var completed = false
+
+            for ((index, candidate) in candidates.withIndex()) {
+                val (provider, model, key) = candidate
+                if (provider in failedProviders) continue
+                val candidateTitle = FallbackTarget.defaults.firstOrNull {
+                    it.provider == provider && it.model == model
+                }?.title ?: "${provider.label} · $model"
+                attempted.add(candidateTitle)
+
+                val isPrimary = provider == primaryProvider && model == primaryModel
+                if (!isPrimary && requestState.autoFallbackEnabled && _state.value.currentChatId == targetChatId) {
+                    _state.value = _state.value.copy(fallbackNotice = "Auto Fallback aktif · beralih ke $candidateTitle")
+                }
+
+                val attemptMessages = if (accumulated.isEmpty()) {
+                    requestMessages
+                } else {
+                    requestMessages + listOf(
+                        ChatMessage(role = "assistant", content = accumulated.toString()),
+                        ChatMessage(
+                            role = "user",
+                            content = "Jawaban sebelumnya terhenti karena model kehabisan kuota atau koneksi terputus. Lanjutkan tepat dari bagian terakhir tanpa mengulang isi yang sudah ada. Pertahankan struktur kode dan jangan menghapus bagian yang sudah selesai."
+                        )
+                    )
+                }
+
+                try {
+                    api.stream(
+                        provider = provider,
+                        apiKey = key,
+                        model = model,
+                        messages = attemptMessages,
+                        systemPrompt = requestPrompt,
+                        mode = requestMode
+                    ) { delta ->
+                        accumulated.append(delta)
+                        val assistantIndex = streamedMessages.indexOfLast { it.role == "assistant" }
+                        if (assistantIndex >= 0) {
+                            streamedMessages[assistantIndex] = streamedMessages[assistantIndex].copy(
+                                content = accumulated.toString()
+                            )
+                            if (targetChatId !in invalidatedChatStreams) {
+                                updateChatMessages(targetChatId, streamedMessages)
+                            }
+                        }
+                    }
+
+                    completed = true
+                    break
+                } catch (e: Exception) {
+                    lastFailure = e
+                    if (!requestState.autoFallbackEnabled || !isFallbackEligible(e)) break
+                    if (e is ProviderApiException && e.statusCode in setOf(401, 402, 403, 429)) {
+                        failedProviders.add(provider)
+                    }
+                    if (index == candidates.lastIndex) break
+                }
+            }
+
+            val wasInvalidated = invalidatedChatStreams.remove(targetChatId)
+            activeChatStreams.remove(targetChatId)
+            if (!wasInvalidated) {
+                val finalMessages = streamedMessages.toMutableList()
+                val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
+                if (assistantIndex >= 0 && accumulated.isEmpty() && !completed) {
+                    finalMessages.removeAt(assistantIndex)
+                } else if (assistantIndex >= 0 && accumulated.isNotEmpty()) {
+                    finalMessages[assistantIndex] = finalMessages[assistantIndex].copy(content = accumulated.toString())
+                }
+                updateChatMessages(targetChatId, finalMessages)
+
+                if (_state.value.currentChatId == targetChatId) {
+                    val message = if (completed) "" else buildString {
+                        if (requestState.autoFallbackEnabled) append("Auto Fallback mencoba ${attempted.size} model. ")
+                        append(lastFailure?.message ?: "Tidak ada model cadangan yang memiliki API Key.")
+                        if (accumulated.isNotEmpty()) append("\n\nSebagian jawaban berhasil diterima dan tetap disimpan.")
+                    }
+                    _state.value = _state.value.copy(
+                        isStreaming = false,
+                        fallbackNotice = if (completed && attempted.size > 1) "Jawaban dilanjutkan oleh ${attempted.last()}." else _state.value.fallbackNotice,
+                        error = message
+                    )
+                }
+            } else {
+                activeChatStreams.remove(targetChatId)
+            }
+        }
+    }
+
+    private fun isFallbackEligible(error: Exception): Boolean {
+        if (error is ProviderApiException) {
+            return when (error.statusCode) {
+                400 -> {
+                    val body = error.responseBody.lowercase()
+                    body.contains("context") || body.contains("token limit") ||
+                        body.contains("maximum prompt") || body.contains("too many tokens")
+                }
+                401, 402, 403, 404, 408, 413, 429, 500, 502, 503, 504 -> true
+                else -> false
+            }
+        }
+        return error is java.io.IOException ||
+            error is java.net.SocketTimeoutException ||
+            error is java.net.ConnectException
     }
 
     fun saveSystemPrompt(value: String) {
