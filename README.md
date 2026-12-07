@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build kode aplikasi terbaru: branch `main`** · **7 Desember 2026**
+**Versi aplikasi: 3.3.2** · **versionCode: 15** · **Build kode aplikasi terbaru: branch `main`** · **7 Desember 2026**
 
 Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
@@ -33,13 +33,15 @@ Pemilih model menyediakan penyegaran katalog dan input ID model manual. Model ya
 
 ### Chat, input, dan streaming
 
-- Jawaban AI dialirkan bertahap melalui **Server-Sent Events (SSE)**, bukan ditampilkan hanya setelah seluruh jawaban selesai.
+- Jawaban AI dialirkan bertahap melalui **Server-Sent Events (SSE)**, bukan ditampilkan hanya setelah seluruh jawaban selesai. Timeout baca stream adalah 120 detik untuk memberi ruang bagi model reasoning yang lambat memulai keluaran.
 - Tersedia mode **Cepat**, **Berpikir**, dan **Berpikir lebih keras**. Permintaan reasoning native digunakan hanya pada model/provider yang mendukungnya.
 - Composer menggunakan dua area terpisah: editor teks multiline di bagian atas dan baris kontrol tetap di bagian bawah. Tombol lampiran, Berpikir, info, dan panah kirim tidak ikut bergeser mengikuti tinggi teks.
 - Tinggi editor bertambah mengikuti isi hingga maksimum enam baris (144 dp). Setelah batas tercapai, teks tetap dapat digulir di dalam editor; placeholder dan kursor dimulai sejajar dari bagian atas.
 - Tombol **Enter** menambahkan baris baru; tombol panah adalah satu-satunya aksi kirim.
 - Indentasi dan baris baru pada prompt/kode dipertahankan ketika pesan dikirim.
+- Draft yang belum dikirim dipisahkan per percakapan dan dipertahankan saat berpindah chat; state dialog penting juga dipulihkan melalui saved UI state.
 - Riwayat percakapan disimpan lokal. Aplikasi membuka obrolan baru saat dijalankan ulang; percakapan lama tetap tersedia di drawer dan dibuka saat dipilih.
+- Pilihan provider utama, termasuk Groq dan OpenAI, dipertahankan saat aplikasi dibuka ulang. Pembatasan provider Free Tier hanya berlaku untuk rute Auto Fallback, bukan pemilihan provider utama.
 - Pesan pengguna dapat diedit; pesan/jawaban dapat disalin. Tersedia penghapusan percakapan dan penghapusan seluruh riwayat.
 
 ### Auto Fallback
@@ -65,7 +67,7 @@ Daftar 12 slot dan aturan failover tercantum di [docs/AUTO_FALLBACK.md](docs/AUT
 ### Lampiran dan skill
 
 - Lampiran melalui kamera, pemilih foto, atau pemilih file.
-- Format yang diproses aplikasi: gambar, PDF, serta file teks seperti TXT, Markdown, JSON, CSV, XML, HTML, log, Kotlin, Java, JavaScript, Python, YAML dan YML.
+- Format yang diproses aplikasi: gambar, PDF, serta file teks seperti TXT, Markdown, JSON, CSV, XML, HTML, log, Kotlin, Java, JavaScript, Python, YAML dan YML. Pembacaan lampiran menerapkan batas ukuran saat streaming dari file: 12 MB untuk file umum/gambar dan 8 MB untuk PDF.
 - Dukungan gambar/PDF bergantung pada provider dan model yang dipilih. PDF dikirim langsung sebagai lampiran hanya melalui Gemini pada versi ini.
 - Skill adalah instruksi prompt yang disimpan lokal, bukan plugin executable. Tersedia skill bawaan dan pengguna dapat membuat, memilih, atau menghapus skill sendiri.
 
@@ -110,7 +112,7 @@ APK debug dihasilkan di:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Buka [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions), pilih run **Android APK** terbaru yang berstatus berhasil, lalu unduh artifact `Tein-AI-v3.3.1-debug-run<NOMOR_BUILD>`. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
+Buka [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions), pilih run **Android APK** terbaru yang berstatus berhasil, lalu unduh artifact `Tein-AI-v3.3.2-debug-run<NOMOR_BUILD>`. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
 
 ## Keamanan, privasi, dan batasan
 

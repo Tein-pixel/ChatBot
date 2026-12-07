@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.3.2] — 2026-12-07
+
+**Status:** versi aplikasi saat ini  
+**versionCode:** 15  
+**Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
+
+### Diperbaiki
+- Draft yang belum terkirim sekarang disimpan per ID percakapan, sehingga tidak hilang saat berpindah dari satu chat ke chat lain; draft juga menggunakan saved state Android.
+- Dialog Pengaturan, Kelola API, Skill, Backup, dan URI kamera memakai `rememberSaveable` agar state penting dapat dipulihkan saat Activity dibuat ulang.
+- Provider utama yang dipilih pengguna (termasuk Groq dan OpenAI) kini dipertahankan saat aplikasi dibuka kembali. Status Free Tier hanya membatasi Auto Fallback, bukan pemilihan provider utama.
+- Penghapusan daftar model obsolete yang salah menganggap beberapa model yang masih terdaftar sebagai usang. ID model manual/custom dipertahankan; hanya migrasi alias lama yang diketahui tetap diterapkan.
+- Pengelolaan ID stream menjadi thread-safe karena callback streaming berjalan di IO sementara aksi UI berjalan di Main.
+- Pembacaan lampiran kini memeriksa batas ukuran sambil membaca stream, bukan sesudah seluruh file dimuat ke RAM. Batas tetap 12 MB untuk file umum/gambar dan 8 MB untuk PDF.
+- Timeout baca SSE dinaikkan dari 45 menjadi 120 detik untuk mengurangi kegagalan prematur saat model reasoning membutuhkan jeda lebih lama.
+
+### Batasan yang tetap dipertahankan
+- Riwayat chat masih disimpan lokal di SharedPreferences JSON; migrasi Room/SQLite ditunda karena perlu migrasi dan pengujian data yang terpisah.
+- Binary lampiran gambar/PDF tetap tidak disalin ke riwayat lokal atau backup; penyimpanan permanen lampiran membutuhkan file-store dan siklus penghapusan yang dirancang khusus.
+- Context window tetap memakai batas konservatif berbasis karakter, bukan tokenizer spesifik provider. Estimasi token/biaya belum ditambahkan karena tokenisasi dan harga berbeda antar model/provider.
+- Auto Fallback tetap dibatasi pada 12 slot yang dapat diatur ulang; penambahan slot bebas tidak diperlukan untuk memperbaiki reliability.
+- Certificate pinning, cloud sync, retry request coding otomatis, dan refactor state streaming besar tidak diterapkan pada patch ini karena berpotensi mengurangi kompatibilitas atau menduplikasi request berbayar.
+
 Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu pada `versionName` dan `versionCode` di `app/build.gradle.kts`; nomor Build mengacu pada GitHub Actions.
 
 ## [3.3.1] — 2026-12-07
