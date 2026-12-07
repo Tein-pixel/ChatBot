@@ -1062,14 +1062,14 @@ private fun ManageApiPage(
     var showKey by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
-    val modelOptions = if (state.availableModelsProvider == provider && state.availableModels.isNotEmpty()) {
+    val modelOptions = if (state.availableModelsProvider == provider) {
         state.availableModels
     } else provider.models
 
     val providerHint = when (provider) {
         AiProvider.GEMINI -> "Free Tier: Gemini 3.8/3.6/3.5 Flash, Flash-Lite dan Gemini 3 Flash Preview. Hanya model yang masih tersedia pada API key ini yang ditampilkan."
         AiProvider.GROQ -> "API BERBAYAR: GPT-OSS dikenai tarif per token. Provider ini tidak dipakai Auto Fallback gratis."
-        AiProvider.OPENROUTER -> "Hanya varian :free dengan harga $0 dan dukungan chat yang ditampilkan. Rate limit mengikuti OpenRouter."
+        AiProvider.OPENROUTER -> "Katalog live menampilkan model :free yang tervalidasi serta DeepSeek V4.1 Flash berbayar dengan label biaya. Auto Fallback tetap gratis."
         AiProvider.OPENAI -> "API BERBAYAR: tagihan OpenAI API terpisah dari ChatGPT. Paket ChatGPT Free tidak mendapat kredit API otomatis."
     }
 
@@ -1270,6 +1270,12 @@ private fun ManageApiPage(
                 if (state.modelListError.isNotBlank()) {
                     Text(state.modelListError, color = Color(0xFFFFC078), fontSize = 11.sp)
                 }
+                if (modelOptions.isEmpty()) {
+                    Text(
+                        "Katalog belum memuat model. Periksa API Key/koneksi lalu tekan Perbarui; aplikasi tidak akan menampilkan daftar lama yang belum tervalidasi.",
+                        color = SubText, fontSize = 10.sp, lineHeight = 14.sp
+                    )
+                }
                 Box {
                     OutlinedTextField(
                         value = model,
@@ -1293,8 +1299,11 @@ private fun ManageApiPage(
                                     Column {
                                         Text(item, color = MainText, fontSize = 12.sp)
                                         when {
-                                            provider == AiProvider.OPENROUTER && item.endsWith(":free") ->
+                                            provider == AiProvider.OPENROUTER &&
+                                                (item.endsWith(":free") || item == "openrouter/free") ->
                                                 Text("GRATIS · dibatasi provider", color = Color(0xFF9DD6A7), fontSize = 9.sp)
+                                            provider == AiProvider.OPENROUTER ->
+                                                Text("API BERBAYAR · tarif mengikuti OpenRouter", color = Color(0xFFFFC078), fontSize = 9.sp)
                                             provider == AiProvider.GEMINI ->
                                                 Text("FREE TIER · kuota akun berlaku", color = Color(0xFF9DD6A7), fontSize = 9.sp)
                                             provider == AiProvider.GROQ || provider == AiProvider.OPENAI ->
@@ -1309,7 +1318,7 @@ private fun ManageApiPage(
                 }
                 Text(
                     when (provider) {
-                        AiProvider.OPENROUTER -> "Urutan mengutamakan model :free chat yang dikenal; openrouter/free menjadi cadangan terakhir."
+                        AiProvider.OPENROUTER -> "Model gratis berasal dari katalog live; DeepSeek V4.1 Flash tersedia sebagai opsi berbayar. openrouter/free tetap menjadi opsi gratis."
                         AiProvider.GEMINI -> "Urutan mengutamakan Flash terbaru yang memiliki Free Tier. Kuota tetap ditentukan Google."
                         AiProvider.GROQ -> "Model yang ditemukan pada akun Groq ditampilkan, tetapi tarifnya mengikuti harga API Groq."
                         AiProvider.OPENAI -> "Model GPT diambil dari API key. Semua penggunaan API ditagihkan terpisah dari ChatGPT."

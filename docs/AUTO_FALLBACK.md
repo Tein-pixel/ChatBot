@@ -1,6 +1,6 @@
 # Auto Fallback · Tein AI 3.0.0
 
-Auto Fallback only uses model routes with a documented $0 API tier. It never switches automatically to paid Groq or OpenAI API models.
+Auto Fallback only uses model routes with a documented $0 API tier. It never switches automatically to paid Groq, OpenAI, or OpenRouter models. DeepSeek V4.1 Flash 1017 remains selectable in the OpenRouter model catalog under `deepseek/deepseek-v4.1-flash-1017`, but it is paid and is not an Auto Fallback route.
 
 ## Free-tier fallback order
 

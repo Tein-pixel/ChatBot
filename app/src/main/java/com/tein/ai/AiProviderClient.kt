@@ -38,7 +38,7 @@ class AiProviderClient {
                 .get()
                 .build()
             AiProvider.OPENROUTER -> Request.Builder()
-                .url("https://openrouter.ai/api/v1/models?output_modalities=text")
+                .url("https://openrouter.ai/api/v1/models?output_modalities=text&endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions")
                 .header("Authorization", "Bearer $apiKey")
                 .header("X-Title", "Tein AI")
                 .get()
@@ -75,21 +75,23 @@ class AiProviderClient {
                     }
                 }
                 AiProvider.GROQ -> {
-                    // Keep the two requested GPT-OSS chat models in the picker.
-                    // Groq documents per-token pricing; do not label them as free.
-                    val supportedChatIds = setOf(
-                        "openai/gpt-oss-120b",
-                        "openai/gpt-oss-20b",
-                        "qwen/qwen3.8-27b",
-                        "meta-llama/llama-3.3-70b-versatile"
+                    // Groq's /models endpoint is the source of truth. Do not hard-limit
+                    // the picker to a short allowlist: new active chat models should appear
+                    // without requiring an app update. Exclude endpoints dedicated to
+                    // transcription, speech, moderation, embeddings or ranking.
+                    val nonChatMarkers = listOf(
+                        "whisper", "transcribe", "transcription", "tts", "text-to-speech",
+                        "speech", "audio", "embedding", "embed", "rerank", "ranker",
+                        "guard", "moderation"
                     )
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
-                            val id = item.optString("id")
+                            val id = item.optString("id").trim()
                             val active = !item.has("active") || item.optBoolean("active", true)
-                            if (active && id in supportedChatIds) add(id)
+                            val nonChat = nonChatMarkers.any { id.contains(it, ignoreCase = true) }
+                            if (id.isNotBlank() && active && !nonChat) add(id)
                         }
                     }
                 }
@@ -107,12 +109,16 @@ class AiProviderClient {
                             val returnsText = (0 until output.length()).any { output.optString(it) == "text" }
                             val zeroPriced = (pricing.optString("prompt").toDoubleOrNull() ?: -1.0) == 0.0 &&
                                 (pricing.optString("completion").toDoubleOrNull() ?: -1.0) == 0.0
-                            val freeVariant = id.endsWith(":free")
+                            val freeVariant = id.endsWith(":free") && zeroPriced
+                            // DeepSeek V4.1 Flash 1017 no longer has a :free route.
+                            // Keep its current paid slug selectable, but label it as paid
+                            // in Settings. It is deliberately excluded from Auto Fallback.
+                            val requestedPaidModel = id == "deepseek/deepseek-v4.1-flash-1017"
                             val nonChat = listOf(
                                 "embed", "rerank", "decider", "toolcall", "transcribe", "tts",
                                 "audio", "realtime", "moderation", "image-generation"
                             ).any { id.contains(it, ignoreCase = true) }
-                            if (id.isNotBlank() && freeVariant && zeroPriced &&
+                            if (id.isNotBlank() && (freeVariant || requestedPaidModel) &&
                                 acceptsText && returnsText && !nonChat) add(id)
                         }
                         add("openrouter/free")
@@ -149,7 +155,10 @@ class AiProviderClient {
                     val preferred = provider.models.filter { it in models }
                     (preferred + models.filterNot { it in preferred }.sortedDescending()).distinct()
                 }
-                AiProvider.GROQ -> models.distinct().sorted()
+                AiProvider.GROQ -> {
+                    val preferred = provider.models.filter { it in models }
+                    (preferred + models.filterNot { it in preferred }.sorted()).distinct()
+                }
             }
         }
     }

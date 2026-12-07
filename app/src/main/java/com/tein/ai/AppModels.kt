@@ -24,8 +24,8 @@ enum class AiProvider(
         "qwen/qwen3.8-27b",
         "meta-llama/llama-3.3-70b-versatile"
     ), false),
-    OPENROUTER("openrouter", "OpenRouter", "deepseek/deepseek-v4.1-flash-1017:free", listOf(
-        "deepseek/deepseek-v4.1-flash-1017:free",
+    OPENROUTER("openrouter", "OpenRouter", "openrouter/free", listOf(
+        "deepseek/deepseek-v4.1-flash-1017",
         "deepseek/deepseek-r1:free",
         "deepseek/deepseek-chat:free",
         "deepseek/deepseek-r1-0528:free",
@@ -108,7 +108,6 @@ data class FallbackTarget(
             FallbackTarget(AiProvider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", "Model generasi baru · periksa kuota API", true),
             FallbackTarget(AiProvider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", "Cadangan Gemini", true),
             FallbackTarget(AiProvider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Ringan untuk tugas sederhana", true),
-            FallbackTarget(AiProvider.OPENROUTER, "deepseek/deepseek-v4.1-flash-1017:free", "DeepSeek V4.1 Flash 1017", "Generasi V4.1 · coding dan konteks panjang · free tier", true),
             FallbackTarget(AiProvider.OPENROUTER, "deepseek/deepseek-v4-flash:free", "DeepSeek V4 Flash", "Reasoning dan coding · free tier", true),
             FallbackTarget(AiProvider.OPENROUTER, "deepseek/deepseek-r1:free", "DeepSeek R1", "Reasoning · free tier", true),
             FallbackTarget(AiProvider.OPENROUTER, "qwen/qwen3.6-plus:free", "Qwen 3.6 Plus", "Coding dan agentic workflow · free tier", true),

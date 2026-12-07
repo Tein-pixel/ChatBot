@@ -36,7 +36,7 @@ Masukkan API Key melalui Pengaturan di aplikasi. Key tidak disimpan di repositor
 
 - Gemini: Google AI Studio API key. The picker only lists known free-tier chat models still exposed by the key's model endpoint.
 - Groq: Groq API key. GPT-OSS API usage is billed per token and is excluded from free Auto Fallback.
-- OpenRouter: OpenRouter API key. The picker only lists :free chat variants with zero input/output prices and text support.
+- OpenRouter: OpenRouter API key. The picker discovers live chat models, validates free routes using zero input/output prices, and also exposes DeepSeek V4.1 Flash 1017 using its current paid slug with a clear paid label. Auto Fallback never uses paid routes.
 - OpenAI: OpenAI API key. Accessible GPT models are discovered from the account and called using the Responses API. API billing is separate from ChatGPT; a ChatGPT Free plan does not include automatic API credits. OpenAI is excluded from free Auto Fallback.
 
 Catatan dukungan lampiran:

@@ -97,7 +97,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "llama-3.3-70b-versatile", "openrouter/auto",
             "openai/gpt-4o-mini", "google/gemini-2.5-flash"
         )
-        val resolved = if (saved.isBlank() || saved in obsoleteIds) provider.defaultModel else saved
+        val resolved = when {
+            saved.isBlank() || saved in obsoleteIds -> provider.defaultModel
+            provider == AiProvider.OPENROUTER &&
+                saved == "deepseek/deepseek-v4.1-flash-1017:free" -> "openrouter/free"
+            else -> saved
+        }
         if (resolved != saved) local.setModel(resolved)
         return resolved
     }
@@ -270,14 +275,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val models = api.listModels(provider, key)
                 _state.value = _state.value.copy(
-                    availableModels = models.ifEmpty { provider.models },
+                    availableModels = models,
                     availableModelsProvider = provider,
                     isLoadingModels = false,
                     modelListError = if (models.isEmpty()) "Provider tidak mengembalikan daftar model; gunakan ID model manual." else ""
                 )
             } catch (e: Exception) {
                 _state.value = _state.value.copy(
-                    availableModels = provider.models,
+                    availableModels = emptyList(),
                     availableModelsProvider = provider,
                     isLoadingModels = false,
                     modelListError = e.message ?: "Daftar model gagal dimuat."
