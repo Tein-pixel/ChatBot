@@ -130,6 +130,7 @@ private fun ChatScreen(vm: ChatViewModel) {
     val clipboard = LocalClipboardManager.current
     var draft by remember(state.currentChatId) { mutableStateOf("") }
     var settingsOpen by remember { mutableStateOf(false) }
+    var apiManagerOpen by remember { mutableStateOf(false) }
     var skillsOpen by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -158,7 +159,8 @@ private fun ChatScreen(vm: ChatViewModel) {
     fun signInGoogle(clientId: String = state.webClientId) {
         val resolvedClientId = clientId.trim()
         if (resolvedClientId.isBlank()) {
-            Toast.makeText(context, "Simpan Google Web Client ID di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Isi Google Web Client ID di Pengaturan > Akun.", Toast.LENGTH_LONG).show()
+            settingsOpen = true
             return
         }
         scope.launch {
@@ -208,8 +210,14 @@ private fun ChatScreen(vm: ChatViewModel) {
                         scope.launch { drawerState.close() }
                     },
                     onDeleteChat = vm::deleteChat,
+                    onManageApi = {
+                        apiManagerOpen = true
+                        settingsOpen = false
+                        scope.launch { drawerState.close() }
+                    },
                     onSettings = {
                         settingsOpen = true
+                        apiManagerOpen = false
                         scope.launch { drawerState.close() }
                     },
                     onSkills = {
@@ -220,29 +228,33 @@ private fun ChatScreen(vm: ChatViewModel) {
                         scope.launch { drawerState.close() }
                         if (state.webClientId.isBlank()) {
                             settingsOpen = true
-                            Toast.makeText(context, "Tambahkan Google Web Client ID satu kali di Pengaturan.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Tambahkan Google Web Client ID di Pengaturan > Akun.", Toast.LENGTH_LONG).show()
                         } else signInGoogle(state.webClientId)
                     }
                 )
             }
         }
     ) {
-        if (settingsOpen) {
-            SettingsPage(
+        when {
+            apiManagerOpen -> ManageApiPage(
                 state = state,
-                onBack = { settingsOpen = false },
+                onBack = { apiManagerOpen = false },
                 onProvider = vm::setProvider,
                 onSaveKey = vm::saveApiKey,
                 onDeleteKey = { vm.saveApiKey("") },
                 onModel = vm::setModel,
                 onPrompt = vm::saveSystemPrompt,
-                onWebClient = vm::saveWebClientId,
-                onRefreshModels = vm::refreshModels,
-                onGoogleSignIn = { signInGoogle(it) },
-                onGoogleSignOut = vm::googleSignOut
+                onRefreshModels = vm::refreshModels
             )
-        } else {
-            Scaffold(
+            settingsOpen -> SettingsPage(
+                state = state,
+                onBack = { settingsOpen = false },
+                onWebClient = vm::saveWebClientId,
+                onGoogleSignIn = { signInGoogle(it) },
+                onGoogleSignOut = vm::googleSignOut,
+                onClearHistory = vm::clearAllChats
+            )
+            else -> Scaffold(
                 containerColor = Ink,
                 topBar = {
                     HeaderBar(
@@ -276,9 +288,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                 LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
                     if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
                 }
-                Column(
-                    Modifier.fillMaxSize().padding(padding).background(Ink)
-                ) {
+                Column(Modifier.fillMaxSize().padding(padding).background(Ink)) {
                     if (state.error.isNotBlank()) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
@@ -293,10 +303,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         }
                     }
                     if (state.messages.isEmpty()) {
-                        WelcomePane(
-                            modifier = Modifier.weight(1f),
-                            onSuggestion = { draft = it }
-                        )
+                        WelcomePane(Modifier.weight(1f), onSuggestion = { draft = it })
                     } else {
                         LazyColumn(
                             state = listState,
@@ -372,6 +379,7 @@ private fun DrawerPane(
     onNewChat: () -> Unit,
     onSelectChat: (String) -> Unit,
     onDeleteChat: (String) -> Unit,
+    onManageApi: () -> Unit,
     onSettings: () -> Unit,
     onSkills: () -> Unit,
     onGoogleSignIn: () -> Unit
@@ -386,7 +394,8 @@ private fun DrawerPane(
         }
         DrawerAction(Icons.Default.Edit, "Obrolan baru", onNewChat)
         DrawerAction(Icons.Default.Extension, "Skill & plugin", onSkills)
-        DrawerAction(Icons.Default.Tune, "Pengaturan", onSettings)
+        DrawerAction(Icons.Default.Key, "Kelola API & Model", onManageApi)
+        DrawerAction(Icons.Default.Settings, "Pengaturan", onSettings)
         Spacer(Modifier.height(21.dp))
         HorizontalDivider(color = Hairline)
         Text("Riwayat", color = SubText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -652,7 +661,10 @@ private fun Composer(
                 .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp)
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 var addExpanded by remember { mutableStateOf(false) }
                 Box {
                     RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
@@ -722,7 +734,7 @@ private fun Composer(
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape)
+                    Modifier.size(40.dp).align(Alignment.CenterVertically).clip(CircleShape)
                         .background(if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Accent else Color(0xFF45464A))
                         .clickable(enabled = !state.isStreaming) { onSend() },
                     contentAlignment = Alignment.Center
