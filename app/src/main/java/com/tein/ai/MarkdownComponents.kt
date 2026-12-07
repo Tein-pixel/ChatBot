@@ -3,10 +3,11 @@ package com.tein.ai
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -30,10 +32,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.noties.markwon.Markwon
 import io.noties.markwon.ext.tables.TablePlugin
-import io.noties.markwon.syntax.Prism4jSyntaxHighlight
 import io.noties.markwon.syntax.SyntaxHighlightPlugin
 import io.noties.prism4j.Prism4j
-import io.noties.prism4j.theme.Prism4jThemeDarkula
+import io.noties.markwon.syntax.Prism4jThemeDarkula
 import android.text.method.LinkMovementMethod
 import android.webkit.WebSettings
 import android.webkit.WebViewClient
@@ -116,6 +117,32 @@ private fun MarkdownProse(markdown: String) {
 }
 
 @Composable
+private fun MarkwonCodeContent(code: String, language: String) {
+    val context = LocalContext.current
+    val renderer = remember(context) { buildChatMarkwon(context) }
+    val fence = 96.toChar().toString().repeat(3)
+    val markdown = remember(code, language) { "$fence$language\n$code\n$fence" }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        factory = { ctx ->
+            TextView(ctx).apply {
+                val horizontalPadding = (12 * resources.displayMetrics.density).toInt()
+                setPadding(horizontalPadding, horizontalPadding, horizontalPadding, horizontalPadding)
+                setTextColor(AndroidColor.rgb(217, 222, 234))
+                textSize = 12f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setLineSpacing(2f, 1.08f)
+                setTextIsSelectable(true)
+                setHorizontallyScrolling(true)
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+            }
+        },
+        update = { textView -> renderer.setMarkdown(textView, markdown) }
+    )
+}
+
+@Composable
 private fun CodeBlockCard(code: String, language: String) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -165,18 +192,7 @@ private fun CodeBlockCard(code: String, language: String) {
         if (isHtml && previewMode) {
             HtmlArtifactPreview(code)
         } else {
-            SelectionContainer {
-                Text(
-                    code,
-                    color = CodeText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(12.dp)
-                )
-            }
+            MarkwonCodeContent(code, language)
         }
     }
 
