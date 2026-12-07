@@ -11,6 +11,12 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+class ProviderApiException(
+    val statusCode: Int,
+    val responseBody: String,
+    message: String
+) : IOException(message)
+
 class AiProviderClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -134,12 +140,17 @@ class AiProviderClient {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val detail = response.body?.string()?.take(700).orEmpty()
-                throw IOException(when (response.code) {
+                val message = when (response.code) {
                     401, 403 -> "API Key ditolak (HTTP ${response.code}). Periksa key dan provider."
+                    402 -> "Kuota kredit atau billing provider tidak mencukupi."
                     404 -> "Model atau endpoint tidak ditemukan. Periksa ID model."
-                    429 -> "Kuota atau batas penggunaan API tercapai. Coba lagi nanti."
-                    else -> "Permintaan gagal (HTTP ${response.code}). ${detail.ifBlank { "Periksa pengaturan API." }}"
-                })
+                    408 -> "Provider terlalu lama merespons."
+                    413 -> "Ukuran permintaan terlalu besar."
+                    429 -> "Batas rate limit atau kuota token tercapai."
+                    in 500..599 -> "Provider sedang bermasalah (HTTP ${response.code})."
+                    else -> "Permintaan gagal (HTTP ${response.code})."
+                }
+                throw ProviderApiException(response.code, detail, "$message ${detail}".trim())
             }
             val source = response.body?.source() ?: throw IOException("Respons kosong dari provider.")
             val output = StringBuilder()
