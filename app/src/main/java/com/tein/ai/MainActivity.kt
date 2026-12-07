@@ -285,6 +285,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         onFile = { documentPicker.launch(arrayOf("*/*")) },
                         onSkill = { skillsOpen = true },
                         onMode = vm::setMode,
+                        onThinking = vm::setThinkingEnabled,
                         onRemoveAttachment = vm::removeAttachment,
                         onCancelEdit = vm::cancelEdit
                     )
@@ -336,6 +337,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                                 MessageRow(
                                     message = message,
                                     streaming = state.isStreaming && message == state.messages.lastOrNull(),
+                                    thinkingActive = state.thinkingEnabled && state.isStreaming && message == state.messages.lastOrNull(),
                                     onCopy = { clipboard.setText(AnnotatedString(message.content)) },
                                     onEdit = {
                                         draft = message.content
@@ -539,6 +541,7 @@ private fun WelcomeChip(
 private fun MessageRow(
     message: ChatMessage,
     streaming: Boolean,
+    thinkingActive: Boolean,
     onCopy: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -601,11 +604,34 @@ private fun MessageRow(
             ) { Text("✳", color = Accent, fontSize = 15.sp) }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
+                var thinkingExpanded by remember(message.id) { mutableStateOf(true) }
+                AnimatedVisibility(visible = thinkingActive) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                            .clip(RoundedCornerShape(13.dp)).background(Panel)
+                            .clickable { thinkingExpanded = !thinkingExpanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Memikirkan", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Icon(if (thinkingExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "Tampilkan proses", tint = SubText, modifier = Modifier.size(18.dp))
+                        }
+                        AnimatedVisibility(visible = thinkingExpanded) {
+                            Text(
+                                "Menganalisis konteks, memeriksa instruksi, dan menyusun jawaban yang paling relevan.",
+                                color = SubText, fontSize = 12.sp, lineHeight = 18.sp,
+                                modifier = Modifier.padding(start = 22.dp, top = 7.dp)
+                            )
+                        }
+                    }
+                }
                 if (message.content.isBlank() && streaming) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(9.dp))
-                        Text("Sedang berpikir…", color = SubText, fontSize = 13.sp)
+                        Text(if (thinkingActive) "Sedang menganalisis…" else "Menyiapkan jawaban…", color = SubText, fontSize = 13.sp)
                     }
                 } else {
                     Box(
@@ -670,6 +696,7 @@ private fun Composer(
     onFile: () -> Unit,
     onSkill: () -> Unit,
     onMode: (ResponseMode) -> Unit,
+    onThinking: (Boolean) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit
 ) {
@@ -792,7 +819,29 @@ private fun Composer(
                     }
                 }
             }
-
+            Row(
+                Modifier.fillMaxWidth().padding(start = 7.dp, end = 5.dp, top = 2.dp, bottom = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = { onThinking(!state.thinkingEnabled) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (state.thinkingEnabled) Color(0xFF27364F) else Color.Transparent,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (state.thinkingEnabled) Accent.copy(alpha = 0.75f) else Hairline)
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Psychology, null, tint = if (state.thinkingEnabled) Accent else SubText, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Berpikir", color = if (state.thinkingEnabled) Accent else SubText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        if (state.thinkingEnabled) {
+                            Spacer(Modifier.width(5.dp))
+                            Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(13.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (state.thinkingEnabled) Text("Analisis mendalam aktif", color = SubText, fontSize = 10.sp)
+            }
         }
     }
 }
