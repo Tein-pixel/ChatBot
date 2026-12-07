@@ -44,7 +44,7 @@ data class ChatUiState(
     val isLoadingModels: Boolean = false,
     val modelListError: String = "",
     val autoFallbackEnabled: Boolean = false,
-    val fallbackOrder: List<String> = FallbackTarget.defaults.map { it.id },
+    val fallbackOrder: List<String> = FallbackTarget.defaults.take(12).map { it.id },
     val configuredProviders: Set<AiProvider> = emptySet(),
     val fallbackNotice: String = ""
 )
