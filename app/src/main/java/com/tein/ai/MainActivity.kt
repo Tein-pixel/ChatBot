@@ -244,7 +244,9 @@ private fun ChatScreen(vm: ChatViewModel) {
                 onDeleteKey = { vm.saveApiKey("") },
                 onModel = vm::setModel,
                 onPrompt = vm::saveSystemPrompt,
-                onRefreshModels = vm::refreshModels
+                onRefreshModels = vm::refreshModels,
+                onAutoFallback = vm::setAutoFallbackEnabled,
+                onMoveFallback = vm::moveFallbackTarget
             )
             settingsOpen -> SettingsPage(
                 state = state,
@@ -290,6 +292,17 @@ private fun ChatScreen(vm: ChatViewModel) {
                     if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
                 }
                 Column(Modifier.fillMaxSize().padding(padding).background(Ink)) {
+                    if (state.fallbackNotice.isNotBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                                .clip(RoundedCornerShape(11.dp)).background(PanelRaised).padding(9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                            Spacer(Modifier.width(8.dp))
+                            Text(state.fallbackNotice, color = MainText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
                     if (state.error.isNotBlank()) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
@@ -820,7 +833,9 @@ private fun ManageApiPage(
     onDeleteKey: () -> Unit,
     onModel: (String) -> Unit,
     onPrompt: (String) -> Unit,
-    onRefreshModels: (AiProvider, String) -> Unit
+    onRefreshModels: (AiProvider, String) -> Unit,
+    onAutoFallback: (Boolean) -> Unit,
+    onMoveFallback: (Int, Int) -> Unit
 ) {
     var provider by remember { mutableStateOf(state.provider) }
     var key by remember(state.provider) { mutableStateOf("") }
@@ -930,6 +945,69 @@ private fun ManageApiPage(
                         Text("Hapus key", color = Color(0xFFFFA8A8), fontSize = 11.sp)
                     }
                 }
+            }
+
+            SettingsGroup {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("MODEL FALLBACK", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Auto Fallback", color = MainText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Switch(
+                        checked = state.autoFallbackEnabled,
+                        onCheckedChange = onAutoFallback
+                    )
+                }
+                Text(
+                    "Saat model utama terkena rate limit, kuota/token habis, model tidak tersedia, atau server bermasalah, Tein AI mencoba model berikutnya dan melanjutkan jawaban dari bagian terakhir.",
+                    color = SubText, fontSize = 11.sp, lineHeight = 16.sp
+                )
+                if (!state.autoFallbackEnabled) {
+                    Text("Nonaktif · aktifkan tombol di atas untuk memakai urutan cadangan.", color = SubText, fontSize = 10.sp)
+                }
+                HorizontalDivider(color = Hairline)
+                Text("URUTAN CADANGAN", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                state.fallbackOrder.mapNotNull { id -> FallbackTarget.defaults.firstOrNull { it.id == id } }
+                    .forEachIndexed { index, target ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                                .background(PanelRaised.copy(alpha = 0.55f)).padding(horizontal = 9.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${index + 1}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(22.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(target.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (state.configuredProviders.contains(target.provider)) {
+                                        if (target.free) "API Key siap · gratis dengan rate limit" else "API Key siap · biaya/kuota mengikuti akun"
+                                    } else {
+                                        "API Key ${target.provider.label} belum disimpan"
+                                    },
+                                    color = if (state.configuredProviders.contains(target.provider)) Color(0xFF9DD6A7) else SubText,
+                                    fontSize = 9.sp
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveFallback(index, index - 1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Default.KeyboardArrowUp, "Naikkan prioritas", tint = if (index > 0) MainText else SubText)
+                            }
+                            IconButton(
+                                onClick = { onMoveFallback(index, index + 1) },
+                                enabled = index < state.fallbackOrder.lastIndex,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Default.KeyboardArrowDown, "Turunkan prioritas", tint = if (index < state.fallbackOrder.lastIndex) MainText else SubText)
+                            }
+                        }
+                    }
+                Text(
+                    "Catatan: GPT-OSS di Groq tercantum dengan harga per token pada dokumentasi Groq. Varian OpenRouter :free berharga $0 tetapi tetap memiliki batas dan ketersediaan yang dapat berubah.",
+                    color = SubText, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
 
             SettingsGroup {
