@@ -602,7 +602,6 @@ private fun Composer(
     onDraft: (String) -> Unit,
     state: ChatUiState,
     onSend: () -> Unit,
-    onAddMenu: () -> Unit,
     onCamera: () -> Unit,
     onPhoto: () -> Unit,
     onFile: () -> Unit,
@@ -646,8 +645,50 @@ private fun Composer(
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                var addExpanded by remember { mutableStateOf(false) }
                 Box {
-                    RoundComposerButton(Icons.Default.Add, "Lampirkan", onAddMenu)
+                    RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
+                    DropdownMenu(
+                        expanded = addExpanded,
+                        onDismissRequest = { addExpanded = false },
+                        containerColor = PanelRaised,
+                        modifier = Modifier.widthIn(min = 230.dp, max = 280.dp)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Kamera", color = MainText) },
+                            leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = Accent) },
+                            onClick = { addExpanded = false; onCamera() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Foto", color = MainText) },
+                            leadingIcon = { Icon(Icons.Default.Image, null, tint = Accent) },
+                            onClick = { addExpanded = false; onPhoto() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("File", color = MainText) },
+                            leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = Accent) },
+                            onClick = { addExpanded = false; onFile() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Skill / Plugin", color = MainText) },
+                            leadingIcon = { Icon(Icons.Default.Extension, null, tint = Accent) },
+                            onClick = { addExpanded = false; onSkill() }
+                        )
+                        HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 5.dp))
+                        Text("MODE RESPONS", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 16.dp, top = 5.dp, bottom = 3.dp))
+                        ResponseMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode.label, color = MainText) },
+                                leadingIcon = {
+                                    Icon(if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
+                                        null, tint = if (state.mode == mode) Accent else SubText)
+                                },
+                                trailingIcon = { if (state.mode == mode) Icon(Icons.Default.Check, null, tint = Accent) },
+                                onClick = { onMode(mode); addExpanded = false }
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.width(7.dp))
                 Box(Modifier.weight(1f).defaultMinSize(minHeight = 42.dp), contentAlignment = Alignment.CenterStart) {
@@ -723,18 +764,8 @@ private fun Composer(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text(state.provider.label, color = SubText, fontSize = 10.sp, maxLines = 1)
-                if (!state.hasApiKey) {
-                    Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFC078), modifier = Modifier.padding(start = 4.dp).size(14.dp))
-                }
             }
         }
-        Text(
-            "Tein AI dapat membuat kesalahan. Periksa informasi penting.",
-            color = Color(0xFF77787D), fontSize = 10.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
     }
 }
 
@@ -798,9 +829,9 @@ private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 }
 
 @Composable
-private fun SettingsDialog(
+private fun SettingsPage(
     state: ChatUiState,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onProvider: (AiProvider) -> Unit,
     onSaveKey: (String) -> Unit,
     onDeleteKey: () -> Unit,
@@ -823,19 +854,46 @@ private fun SettingsDialog(
         state.availableModels
     } else provider.models
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Panel,
-        title = { Text("Pengaturan", color = MainText, fontSize = 19.sp) },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+    Scaffold(
+        containerColor = Ink,
+        topBar = {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().height(58.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("PROVIDER AI", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                RoundIcon(Icons.Default.ArrowBack, "Kembali", onBack)
+                Text("Pengaturan", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp))
+                TextButton(onClick = {
+                    onProvider(provider)
+                    onModel(model)
+                    onPrompt(prompt)
+                    onWebClient(webClientId)
+                    if (key.isNotBlank()) onSaveKey(key)
+                    onBack()
+                }) { Text("Simpan", color = Accent, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(17.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("MODEL AI", color = MainText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Pilih provider dan model yang akan digunakan untuk chat.", color = SubText, fontSize = 12.sp)
+            }
+
+            SettingsGroup {
+                Text("Provider", color = SubText, fontSize = 12.sp)
                 Box {
-                    OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText)) {
+                    OutlinedButton(
+                        onClick = { providerMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
                         Text(provider.label, modifier = Modifier.weight(1f))
                         Icon(Icons.Default.ExpandMore, null)
                     }
@@ -850,11 +908,18 @@ private fun SettingsDialog(
                         }
                     }
                 }
-                Text("API KEY", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+
+                Text("API Key", color = SubText, fontSize = 12.sp)
                 OutlinedTextField(
-                    value = key, onValueChange = { key = it },
+                    value = key,
+                    onValueChange = { key = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(if (state.hasApiKey && provider == state.provider) "API Key tersimpan • isi untuk mengganti" else "Tempel API Key", fontSize = 12.sp) },
+                    placeholder = {
+                        Text(
+                            if (state.hasApiKey && provider == state.provider) "API Key tersimpan · isi untuk mengganti" else "Tempel API Key",
+                            fontSize = 13.sp
+                        )
+                    },
                     singleLine = true,
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -862,6 +927,7 @@ private fun SettingsDialog(
                             Icon(if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Tampilkan key")
                         }
                     },
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MainText, unfocusedTextColor = MainText,
                         focusedBorderColor = Accent, unfocusedBorderColor = Hairline
@@ -869,41 +935,46 @@ private fun SettingsDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (state.hasApiKey && provider == state.provider) "Key tersimpan terenkripsi di perangkat." else "Key tidak disimpan ke source code.",
-                        color = SubText, fontSize = 10.sp, modifier = Modifier.weight(1f)
+                        if (state.hasApiKey && provider == state.provider) "Tersimpan terenkripsi di perangkat." else "API Key hanya disimpan di perangkat ini.",
+                        color = SubText, fontSize = 11.sp, modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = onDeleteKey, enabled = state.hasApiKey && provider == state.provider) {
-                        Text("Hapus key", color = Color(0xFFFFAAAA), fontSize = 11.sp)
+                        Text("Hapus", color = Color(0xFFFFA8A8), fontSize = 12.sp)
                     }
                 }
+            }
+
+            SettingsGroup {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("MODEL", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text("Model", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Daftar model dari provider", color = SubText, fontSize = 11.sp)
+                    }
                     TextButton(
                         onClick = { onRefreshModels(provider, key) },
                         enabled = !state.isLoadingModels
                     ) {
                         if (state.isLoadingModels) {
-                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Accent)
                             Spacer(Modifier.width(6.dp))
-                        } else {
-                            Icon(Icons.Default.Refresh, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                        }
-                        Text("Refresh model", fontSize = 11.sp, color = Accent)
+                        } else Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp))
+                        Text("Refresh", color = Accent, fontSize = 12.sp)
                     }
                 }
                 if (state.modelListError.isNotBlank()) {
-                    Text(state.modelListError, color = Color(0xFFFFC078), fontSize = 10.sp)
+                    Text(state.modelListError, color = Color(0xFFFFC078), fontSize = 11.sp)
                 }
                 Box {
                     OutlinedTextField(
-                        value = model, onValueChange = { model = it },
+                        value = model,
+                        onValueChange = { model = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("ID model") },
+                        label = { Text("Model ID") },
                         trailingIcon = {
-                            IconButton(onClick = { modelMenu = true }) { Icon(Icons.Default.ExpandMore, "Model tersedia") }
+                            IconButton(onClick = { modelMenu = true }) { Icon(Icons.Default.ExpandMore, "Pilih model") }
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = MainText, unfocusedTextColor = MainText,
                             focusedBorderColor = Accent, unfocusedBorderColor = Hairline
@@ -912,66 +983,78 @@ private fun SettingsDialog(
                     DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }, containerColor = PanelRaised) {
                         modelOptions.forEach { m ->
                             DropdownMenuItem(text = { Text(m, color = MainText, fontSize = 12.sp) }, onClick = {
-                                model = m; modelMenu = false
+                                model = m
+                                modelMenu = false
                             })
                         }
                     }
                 }
-                Text("Kamu bisa mengetik ID model sendiri jika model tidak tercantum.", color = SubText, fontSize = 10.sp)
-                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
-                Text("INSTRUKSI SISTEM", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+
+            SettingsGroup {
+                Text("Instruksi sistem", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("Atur gaya jawaban AI. Kosongkan untuk menggunakan pengaturan bawaan.", color = SubText, fontSize = 11.sp)
                 OutlinedTextField(
-                    value = prompt, onValueChange = { prompt = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
-                    placeholder = { Text("Atur gaya dan instruksi AI…", fontSize = 12.sp) },
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                    placeholder = { Text("Contoh: Jawab singkat, jelas, dan gunakan Bahasa Indonesia…", fontSize = 12.sp) },
                     minLines = 3,
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MainText, unfocusedTextColor = MainText,
                         focusedBorderColor = Accent, unfocusedBorderColor = Hairline
                     )
                 )
-                HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
-                Text("AKUN GOOGLE", color = SubText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = webClientId, onValueChange = { webClientId = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Google Web Client ID") },
-                    placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MainText, unfocusedTextColor = MainText,
-                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
-                    )
-                )
-                Text(
-                    state.googleEmail.ifBlank { "Login memerlukan OAuth Web Client ID dari Google Cloud Console." },
-                    color = SubText, fontSize = 11.sp
-                )
-                if (state.googleEmail.isBlank()) {
-                    OutlinedButton(onClick = onGoogleSignIn, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Login, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Masuk dengan Google")
+            }
+
+            SettingsGroup {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccountCircle, null, tint = Accent, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Akun Google", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(state.googleEmail.ifBlank { "Belum terhubung" }, color = SubText, fontSize = 11.sp)
                     }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Google tersambung", color = Color(0xFF9DD6A7), modifier = Modifier.weight(1f), fontSize = 12.sp)
-                        TextButton(onClick = onGoogleSignOut) { Text("Keluar", color = Color(0xFFFFAAAA)) }
+                    if (state.googleEmail.isNotBlank()) {
+                        TextButton(onClick = onGoogleSignOut) { Text("Keluar", color = Color(0xFFFFA8A8)) }
                     }
                 }
+                Text("Google Web Client ID", color = SubText, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = webClientId,
+                    onValueChange = { webClientId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("xxxx.apps.googleusercontent.com", fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                    )
+                )
+                OutlinedButton(onClick = {
+                    onWebClient(webClientId)
+                    onGoogleSignIn()
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Default.Login, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (state.googleEmail.isBlank()) "Masuk dengan Google" else "Pilih akun Google")
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onProvider(provider)
-                onModel(model)
-                onPrompt(prompt)
-                onWebClient(webClientId)
-                if (key.isNotBlank()) onSaveKey(key)
-                onDismiss()
-            }) { Text("Simpan", color = Accent) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal", color = SubText) } }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Panel).border(1.dp, Hairline, RoundedCornerShape(18.dp))
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
     )
 }
 
