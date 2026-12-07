@@ -1215,11 +1215,18 @@ private fun ManageApiPage(
                                     containerColor = PanelRaised
                                 ) {
                                     FallbackTarget.defaults.filter { option ->
-                                        option.id == target.id || state.fallbackOrder.withIndex().none { (slot, selected) -> slot != index && selected == option.id }
+                                        val optionKey = option.provider.name.lowercase() + "|" + option.model
+                                        val isCurrent = option.provider == target.provider && option.model == target.model
+                                        isCurrent || state.fallbackOrder.withIndex().none { (slot, selected) ->
+                                            slot != index && selected == optionKey
+                                        }
                                     }.forEach { option ->
                                         DropdownMenuItem(
                                             text = { Text(option.title, color = MainText, fontSize = 12.sp) },
-                                            onClick = { fallbackMenuIndex = -1; onSelectFallback(index, option.id) }
+                                            onClick = {
+                                                fallbackMenuIndex = -1
+                                                onSelectFallback(index, option.provider.name.lowercase() + "|" + option.model)
+                                            }
                                         )
                                     }
                                 }
