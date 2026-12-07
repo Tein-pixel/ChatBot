@@ -50,7 +50,7 @@ jobs:
         run: |
           java -version
           gradle --version
-          sdkmanager --list_installed
+          "$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager" --list_installed
 
       - name: Build APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
