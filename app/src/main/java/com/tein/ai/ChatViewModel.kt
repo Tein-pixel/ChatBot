@@ -47,6 +47,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val secrets = SecureKeyStore(application)
     private val api = AiProviderClient()
     private val activeChatStreams = mutableSetOf<String>()
+    private val invalidatedChatStreams = mutableSetOf<String>()
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -136,6 +137,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteChat(id: String) {
+        if (activeChatStreams.remove(id)) invalidatedChatStreams.add(id)
         local.deleteChat(id)
         val remaining = _state.value.chats.filterNot { it.id == id }
         val next = remaining.firstOrNull()
@@ -169,6 +171,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAllChats() {
+        invalidatedChatStreams.addAll(activeChatStreams)
+        activeChatStreams.clear()
         local.clearChats()
         _state.value = _state.value.copy(
             chats = emptyList(),
@@ -348,7 +352,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         streamedMessages[index] = streamedMessages[index].copy(
                             content = streamedMessages[index].content + delta
                         )
-                        updateChatMessages(targetChatId, streamedMessages)
+                        if (targetChatId !in invalidatedChatStreams) {
+                            updateChatMessages(targetChatId, streamedMessages)
+                        }
                     }
                 }
 
@@ -356,8 +362,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val assistantIndex = finalMessages.indexOfLast { it.role == "assistant" }
                 if (assistantIndex >= 0) finalMessages[assistantIndex] =
                     finalMessages[assistantIndex].copy(content = answer)
-                updateChatMessages(targetChatId, finalMessages)
+                if (targetChatId !in invalidatedChatStreams) {
+                    updateChatMessages(targetChatId, finalMessages)
+                }
                 activeChatStreams.remove(targetChatId)
+                invalidatedChatStreams.remove(targetChatId)
                 if (_state.value.currentChatId == targetChatId) {
                     _state.value = _state.value.copy(isStreaming = false, error = "")
                 }
@@ -367,8 +376,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (assistantIndex >= 0 && finalMessages[assistantIndex].content.isBlank()) {
                     finalMessages.removeAt(assistantIndex)
                 }
-                updateChatMessages(targetChatId, finalMessages)
+                if (targetChatId !in invalidatedChatStreams) {
+                    updateChatMessages(targetChatId, finalMessages)
+                }
                 activeChatStreams.remove(targetChatId)
+                invalidatedChatStreams.remove(targetChatId)
                 if (_state.value.currentChatId == targetChatId) {
                     _state.value = _state.value.copy(
                         isStreaming = false,
