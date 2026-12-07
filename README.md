@@ -13,6 +13,10 @@ Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
 - Tema dark charcoal, composer bergaya ChatGPT, drawer riwayat, serta splash animation.
 - Google account picker menggunakan Credential Manager.
 
+## Repository review
+
+The source review and integration decisions for the 12 requested repositories are documented in [`docs/REPOSITORY_REVIEW.md`](docs/REPOSITORY_REVIEW.md). Only compatible API/model-discovery and safe skill concepts are adapted; external API keys and executable third-party skills are not bundled.
+
 ## Build
 Workflow GitHub Actions `.github/workflows/android.yml` membuat APK debug pada setiap push ke `main` atau melalui `workflow_dispatch`.
 
