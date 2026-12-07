@@ -60,12 +60,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
-private val Ink = Color(0xFF090A0B)
-private val Panel = Color(0xFF191A1D)
-private val PanelRaised = Color(0xFF232428)
-private val Hairline = Color(0xFF303136)
+private val Ink = Color(0xFF08090A)
+private val Panel = Color(0xFF17181A)
+private val PanelRaised = Color(0xFF222326)
+private val Hairline = Color(0xFF2C2D30)
 private val MainText = Color(0xFFF2F2F3)
-private val SubText = Color(0xFF96989D)
+private val SubText = Color(0xFF929498)
 private val Accent = Color(0xFFB7C9F5)
 
 class MainActivity : ComponentActivity() {
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
             TeinTheme {
                 val vm: ChatViewModel = viewModel()
                 var showSplash by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) { delay(280); showSplash = false }
+                LaunchedEffect(Unit) { delay(220); showSplash = false }
                 AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
                     SplashScreen()
                 }
@@ -155,8 +155,9 @@ private fun ChatScreen(vm: ChatViewModel) {
         }
     }
 
-    fun signInGoogle() {
-        if (state.webClientId.isBlank()) {
+    fun signInGoogle(clientId: String = state.webClientId) {
+        val resolvedClientId = clientId.trim()
+        if (resolvedClientId.isBlank()) {
             Toast.makeText(context, "Simpan Google Web Client ID di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
@@ -164,7 +165,7 @@ private fun ChatScreen(vm: ChatViewModel) {
             try {
                 val option = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(state.webClientId.trim())
+                    .setServerClientId(resolvedClientId)
                     .setAutoSelectEnabled(false)
                     .build()
                 val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
@@ -220,7 +221,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         if (state.webClientId.isBlank()) {
                             settingsOpen = true
                             Toast.makeText(context, "Tambahkan Google Web Client ID satu kali di Pengaturan.", Toast.LENGTH_LONG).show()
-                        } else signInGoogle()
+                        } else signInGoogle(state.webClientId)
                     }
                 )
             }
@@ -237,7 +238,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                 onPrompt = vm::saveSystemPrompt,
                 onWebClient = vm::saveWebClientId,
                 onRefreshModels = vm::refreshModels,
-                onGoogleSignIn = ::signInGoogle,
+                onGoogleSignIn = { signInGoogle(it) },
                 onGoogleSignOut = vm::googleSignOut
             )
         } else {
@@ -392,6 +393,7 @@ private fun DrawerPane(
             modifier = Modifier.padding(start = 10.dp, top = 17.dp, bottom = 8.dp))
         if (state.chats.isEmpty()) {
             Text("Belum ada percakapan", color = SubText, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+            Spacer(Modifier.weight(1f))
         } else {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
                 items(state.chats, key = { it.id }) { chat ->
@@ -449,51 +451,57 @@ private fun DrawerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 @Composable
 private fun WelcomePane(modifier: Modifier = Modifier, onSuggestion: (String) -> Unit) {
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 26.dp),
+        modifier.fillMaxWidth().padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(PanelRaised),
+            Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(PanelRaised),
             contentAlignment = Alignment.Center
-        ) { Text("✳", color = Accent, fontSize = 27.sp) }
-        Spacer(Modifier.height(18.dp))
-        Text("Apa yang ingin kamu lakukan?", color = MainText, fontSize = 25.sp, lineHeight = 32.sp,
-            fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text("Tanyakan apa saja, unggah file, atau mulai dengan salah satu ide berikut.",
-            color = SubText, fontSize = 14.sp, lineHeight = 21.sp)
-        Spacer(Modifier.height(25.dp))
-        SuggestionCard(Icons.Default.Lightbulb, "Jelaskan sesuatu", "Buat konsep rumit jadi mudah dipahami") {
-            onSuggestion("Jelaskan konsep ini dengan bahasa sederhana: ")
-        }
-        SuggestionCard(Icons.Default.Code, "Bantu coding", "Analisis, tulis, atau perbaiki kode") {
-            onSuggestion("Bantu saya menganalisis kode berikut:\n")
-        }
-        SuggestionCard(Icons.Default.EditNote, "Tulis sesuatu", "Susun ide menjadi tulisan yang rapi") {
-            onSuggestion("Bantu saya menyusun tulisan tentang ")
+        ) { Text("✳", color = Accent, fontSize = 25.sp) }
+        Spacer(Modifier.height(16.dp))
+        Text("Apa yang ada di pikiranmu?", color = MainText, fontSize = 23.sp,
+            lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Text("Mulai percakapan dengan Tein AI.", color = SubText, fontSize = 13.sp)
+        Spacer(Modifier.height(20.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WelcomeChip(Icons.Default.Lightbulb, "Jelaskan") {
+                onSuggestion("Jelaskan konsep ini dengan bahasa sederhana: ")
+            }
+            WelcomeChip(Icons.Default.Code, "Bantu coding") {
+                onSuggestion("Bantu saya menganalisis kode berikut:\n")
+            }
+            WelcomeChip(Icons.Default.EditNote, "Tulis") {
+                onSuggestion("Bantu saya menyusun tulisan tentang ")
+            }
         }
     }
 }
 
 @Composable
-private fun SuggestionCard(
+private fun WelcomeChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String, subtitle: String, onClick: () -> Unit
+    label: String,
+    onClick: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(15.dp))
-            .border(1.dp, Hairline, RoundedCornerShape(15.dp)).clickable(onClick = onClick)
-            .padding(13.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Hairline),
+        onClick = onClick
     ) {
-        Icon(icon, null, tint = Accent, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = SubText, fontSize = 11.sp)
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = Accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
-        Icon(Icons.Default.ArrowForward, null, tint = SubText, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -726,45 +734,7 @@ private fun Composer(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(color = Panel, shape = RoundedCornerShape(30.dp), onClick = onSkill) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Extension, null, tint = Accent, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(state.skills.firstOrNull { it.id == state.activeSkillId }?.name ?: "Skill",
-                            color = MainText, fontSize = 11.sp, maxLines = 1)
-                    }
-                }
-                Spacer(Modifier.width(7.dp))
-                var modeExpanded by remember { mutableStateOf(false) }
-                Box {
-                    Surface(color = Panel, shape = RoundedCornerShape(30.dp), onClick = { modeExpanded = true }) {
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(state.mode.label, color = MainText, fontSize = 11.sp)
-                            Icon(Icons.Default.ExpandMore, null, tint = SubText, modifier = Modifier.size(15.dp))
-                        }
-                    }
-                    DropdownMenu(expanded = modeExpanded, onDismissRequest = { modeExpanded = false }, containerColor = PanelRaised) {
-                        ResponseMode.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(mode.label, color = MainText) },
-                                leadingIcon = {
-                                    Icon(if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
-                                        null, tint = if (state.mode == mode) Accent else SubText)
-                                },
-                                onClick = { onMode(mode); modeExpanded = false }
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-            }
+
         }
     }
 }
@@ -839,7 +809,7 @@ private fun SettingsPage(
     onPrompt: (String) -> Unit,
     onWebClient: (String) -> Unit,
     onRefreshModels: (AiProvider, String) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (String) -> Unit,
     onGoogleSignOut: () -> Unit
 ) {
     var provider by remember { mutableStateOf(state.provider) }
@@ -1035,7 +1005,7 @@ private fun SettingsPage(
                 )
                 OutlinedButton(onClick = {
                     onWebClient(webClientId)
-                    onGoogleSignIn()
+                    onGoogleSignIn(webClientId)
                 }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Default.Login, null)
                     Spacer(Modifier.width(8.dp))
