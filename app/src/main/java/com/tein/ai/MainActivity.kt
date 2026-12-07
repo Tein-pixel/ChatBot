@@ -1259,7 +1259,7 @@ private fun SettingsPage(
             }
             if (search.isBlank()) {
                 Text(
-                    "Tein AI · 2.3.0 · com.tein.ai",
+                    "Tein AI · 2.4.0 · com.tein.ai",
                     color = SubText, fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1301,7 +1301,7 @@ private fun SettingsPage(
                         }
                         "Umum" -> {
                             Text("Tampilan saat ini menggunakan tema Black Gray. Pengaturan bahasa mengikuti bahasa percakapan.", color = SubText, fontSize = 12.sp)
-                            Text("Versi aplikasi: 2.3.0", color = MainText, fontSize = 13.sp)
+                            Text("Versi aplikasi: 2.4.0", color = MainText, fontSize = 13.sp)
                         }
                         "Penggunaan dan batasan" -> {
                             Text("Batas penggunaan ditentukan oleh akun dan provider, bukan oleh Tein AI.", color = SubText, fontSize = 12.sp)
@@ -1361,7 +1361,7 @@ private fun SettingsPage(
                             Text("Tein AI tidak menampilkan iklan pada versi ini dan tidak memiliki personalisasi iklan.", color = SubText, fontSize = 12.sp)
                         }
                         "Tentang Tein AI" -> {
-                            Text("Tein AI 2.3.0", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Tein AI 2.4.0", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("Package: com.tein.ai", color = SubText, fontSize = 12.sp)
                             Text("Dibuat menggunakan Kotlin dan Jetpack Compose.", color = SubText, fontSize = 12.sp)
                         }
