@@ -1341,7 +1341,7 @@ private fun SettingsPage(
                 ) { activeSection = "privacy" }
             }
             Text(
-                "Tein AI · 3.0.0 · com.tein.ai",
+                "Tein AI · 3.2.1 · com.tein.ai",
                 color = SubText, fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1470,7 +1470,7 @@ private fun SettingsPage(
             title = { Text("Tentang Tein AI", color = MainText, fontSize = 17.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tein AI 3.0.0", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tein AI 3.2.1", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Native Android · Kotlin · Jetpack Compose", color = SubText, fontSize = 11.sp)
                     Text("Package: com.tein.ai", color = SubText, fontSize = 11.sp)
                 }

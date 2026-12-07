@@ -31,6 +31,6 @@ internal object ContextWindowManager {
             usedCharacters += messageSize
         }
 
-        return selected.asReversed()
+        return selected.asReversed().dropWhile { it.role == "assistant" }
     }
 }
