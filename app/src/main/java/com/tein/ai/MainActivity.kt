@@ -60,25 +60,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
-private val Ink = Color(0xFF111214)
-private val Panel = Color(0xFF202124)
-private val PanelRaised = Color(0xFF292A2E)
-private val Hairline = Color(0xFF393A3F)
+private val Ink = Color(0xFF090A0B)
+private val Panel = Color(0xFF191A1D)
+private val PanelRaised = Color(0xFF232428)
+private val Hairline = Color(0xFF303136)
 private val MainText = Color(0xFFF2F2F3)
-private val SubText = Color(0xFFA5A6AA)
+private val SubText = Color(0xFF96989D)
 private val Accent = Color(0xFFB7C9F5)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(17, 18, 20)
-        window.navigationBarColor = android.graphics.Color.rgb(17, 18, 20)
+        window.statusBarColor = android.graphics.Color.rgb(9, 10, 11)
+        window.navigationBarColor = android.graphics.Color.rgb(9, 10, 11)
         window.decorView.systemUiVisibility = 0
         setContent {
             TeinTheme {
                 val vm: ChatViewModel = viewModel()
                 var showSplash by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) { delay(850); showSplash = false }
+                LaunchedEffect(Unit) { delay(280); showSplash = false }
                 AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
                     SplashScreen()
                 }
@@ -117,8 +117,6 @@ private fun SplashScreen() {
             }
             Spacer(Modifier.height(18.dp))
             Text("Tein AI", color = MainText, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Text("Your AI workspace", color = SubText, fontSize = 13.sp)
         }
     }
 }
@@ -133,7 +131,6 @@ private fun ChatScreen(vm: ChatViewModel) {
     var draft by remember(state.currentChatId) { mutableStateOf("") }
     var settingsOpen by remember { mutableStateOf(false) }
     var skillsOpen by remember { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -189,7 +186,7 @@ private fun ChatScreen(vm: ChatViewModel) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        scrimColor = Color.Black.copy(alpha = 0.58f),
+        scrimColor = Color.Black.copy(alpha = 0.64f),
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(304.dp).fillMaxHeight(),
@@ -217,84 +214,106 @@ private fun ChatScreen(vm: ChatViewModel) {
                     onSkills = {
                         skillsOpen = true
                         scope.launch { drawerState.close() }
+                    },
+                    onGoogleSignIn = {
+                        scope.launch { drawerState.close() }
+                        if (state.webClientId.isBlank()) {
+                            settingsOpen = true
+                            Toast.makeText(context, "Tambahkan Google Web Client ID satu kali di Pengaturan.", Toast.LENGTH_LONG).show()
+                        } else signInGoogle()
                     }
                 )
             }
         }
     ) {
-        Scaffold(
-            containerColor = Ink,
-            topBar = {
-                HeaderBar(
-                    title = state.provider.label,
-                    model = state.model,
-                    onMenu = { scope.launch { drawerState.open() } },
-                    onNew = { vm.newChat(); draft = "" },
-                    onSettings = { settingsOpen = true }
-                )
-            },
-            bottomBar = {
-                Composer(
-                    draft = draft,
-                    onDraft = { draft = it },
-                    state = state,
-                    onSend = {
-                        vm.sendMessage(draft)
-                        draft = ""
-                    },
-                    onAddMenu = { menuOpen = true },
-                    onCamera = ::launchCamera,
-                    onPhoto = { photoPicker.launch("image/*") },
-                    onFile = { documentPicker.launch(arrayOf("*/*")) },
-                    onSkill = { skillsOpen = true },
-                    onMode = vm::setMode,
-                    onRemoveAttachment = vm::removeAttachment,
-                    onCancelEdit = vm::cancelEdit
-                )
-            }
-        ) { padding ->
-            val listState = rememberLazyListState()
-            LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
-                if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
-            }
-            Column(
-                Modifier.fillMaxSize().padding(padding).background(Ink)
-            ) {
-                if (state.error.isNotBlank()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
-                            .clip(RoundedCornerShape(14.dp)).background(Color(0xFF3A2929))
-                            .clickable { vm.clearError() }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFB7B7), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Text(state.error, color = Color(0xFFFFD6D6), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Icon(Icons.Default.Close, "Tutup", tint = SubText, modifier = Modifier.size(17.dp))
-                    }
-                }
-                if (state.messages.isEmpty()) {
-                    WelcomePane(
-                        modifier = Modifier.weight(1f),
-                        onSuggestion = { draft = it }
+        if (settingsOpen) {
+            SettingsPage(
+                state = state,
+                onBack = { settingsOpen = false },
+                onProvider = vm::setProvider,
+                onSaveKey = vm::saveApiKey,
+                onDeleteKey = { vm.saveApiKey("") },
+                onModel = vm::setModel,
+                onPrompt = vm::saveSystemPrompt,
+                onWebClient = vm::saveWebClientId,
+                onRefreshModels = vm::refreshModels,
+                onGoogleSignIn = ::signInGoogle,
+                onGoogleSignOut = vm::googleSignOut
+            )
+        } else {
+            Scaffold(
+                containerColor = Ink,
+                topBar = {
+                    HeaderBar(
+                        title = state.provider.label,
+                        model = state.model,
+                        onMenu = { scope.launch { drawerState.open() } },
+                        onNew = { vm.newChat(); draft = "" },
+                        onSettings = { settingsOpen = true }
                     )
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 17.dp, end = 17.dp, top = 18.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(21.dp)
-                    ) {
-                        items(state.messages, key = { it.id }) { message ->
-                            MessageRow(
-                                message = message,
-                                streaming = state.isStreaming && message == state.messages.lastOrNull(),
-                                onCopy = { clipboard.setText(AnnotatedString(message.content)) },
-                                onEdit = {
-                                    draft = message.content
-                                    vm.editMessage(message)
-                                }
-                            )
+                },
+                bottomBar = {
+                    Composer(
+                        draft = draft,
+                        onDraft = { draft = it },
+                        state = state,
+                        onSend = {
+                            vm.sendMessage(draft)
+                            draft = ""
+                        },
+                        onCamera = ::launchCamera,
+                        onPhoto = { photoPicker.launch("image/*") },
+                        onFile = { documentPicker.launch(arrayOf("*/*")) },
+                        onSkill = { skillsOpen = true },
+                        onMode = vm::setMode,
+                        onRemoveAttachment = vm::removeAttachment,
+                        onCancelEdit = vm::cancelEdit
+                    )
+                }
+            ) { padding ->
+                val listState = rememberLazyListState()
+                LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
+                    if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
+                }
+                Column(
+                    Modifier.fillMaxSize().padding(padding).background(Ink)
+                ) {
+                    if (state.error.isNotBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp)).background(Color(0xFF392526))
+                                .clickable { vm.clearError() }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFB7B7), modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(state.error, color = Color(0xFFFFD6D6), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.Close, "Tutup", tint = SubText, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (state.messages.isEmpty()) {
+                        WelcomePane(
+                            modifier = Modifier.weight(1f),
+                            onSuggestion = { draft = it }
+                        )
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 17.dp, end = 17.dp, top = 18.dp, bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(21.dp)
+                        ) {
+                            items(state.messages, key = { it.id }) { message ->
+                                MessageRow(
+                                    message = message,
+                                    streaming = state.isStreaming && message == state.messages.lastOrNull(),
+                                    onCopy = { clipboard.setText(AnnotatedString(message.content)) },
+                                    onEdit = {
+                                        draft = message.content
+                                        vm.editMessage(message)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -302,21 +321,6 @@ private fun ChatScreen(vm: ChatViewModel) {
         }
     }
 
-    if (settingsOpen) {
-        SettingsDialog(
-            state = state,
-            onDismiss = { settingsOpen = false },
-            onProvider = vm::setProvider,
-            onSaveKey = vm::saveApiKey,
-            onDeleteKey = { vm.saveApiKey("") },
-            onModel = vm::setModel,
-            onPrompt = vm::saveSystemPrompt,
-            onWebClient = vm::saveWebClientId,
-            onRefreshModels = vm::refreshModels,
-            onGoogleSignIn = ::signInGoogle,
-            onGoogleSignOut = vm::googleSignOut
-        )
-    }
     if (skillsOpen) {
         SkillsDialog(
             skills = state.skills,
@@ -325,18 +329,6 @@ private fun ChatScreen(vm: ChatViewModel) {
             onSave = vm::saveSkill,
             onSelect = vm::setActiveSkill,
             onDelete = vm::deleteSkill
-        )
-    }
-    if (menuOpen) {
-        // The quick-action sheet mirrors ChatGPT's plus menu.
-        QuickActionsDialog(
-            onDismiss = { menuOpen = false },
-            onCamera = { menuOpen = false; launchCamera() },
-            onPhoto = { menuOpen = false; photoPicker.launch("image/*") },
-            onFile = { menuOpen = false; documentPicker.launch(arrayOf("*/*")) },
-            onSkill = { menuOpen = false; skillsOpen = true },
-            mode = state.mode,
-            onMode = { vm.setMode(it); menuOpen = false }
         )
     }
 }
@@ -380,7 +372,8 @@ private fun DrawerPane(
     onSelectChat: (String) -> Unit,
     onDeleteChat: (String) -> Unit,
     onSettings: () -> Unit,
-    onSkills: () -> Unit
+    onSkills: () -> Unit,
+    onGoogleSignIn: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Panel).padding(horizontal = 13.dp)) {
         Spacer(Modifier.height(17.dp))
@@ -389,7 +382,6 @@ private fun DrawerPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Tein AI", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MainText, modifier = Modifier.weight(1f))
-            Icon(Icons.Default.Search, "Cari obrolan", tint = SubText, modifier = Modifier.size(22.dp))
         }
         DrawerAction(Icons.Default.Edit, "Obrolan baru", onNewChat)
         DrawerAction(Icons.Default.Extension, "Skill & plugin", onSkills)
@@ -423,18 +415,20 @@ private fun DrawerPane(
         }
         HorizontalDivider(color = Hairline)
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 15.dp, horizontal = 7.dp),
+            Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(PanelRaised), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.AccountCircle, null, tint = Accent)
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clickable(onClick = onGoogleSignIn)) {
                 Text(state.googleName.ifBlank { "Akun lokal" }, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(state.googleEmail.ifBlank { "Sambungkan Google" }, color = SubText, fontSize = 11.sp, maxLines = 1)
+                Text(state.googleEmail.ifBlank { "Masuk dengan Google" }, color = SubText, fontSize = 11.sp, maxLines = 1)
             }
-            Icon(Icons.Default.Settings, null, tint = SubText, modifier = Modifier.size(19.dp))
+            IconButton(onClick = onSettings, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Default.Settings, "Pengaturan", tint = SubText, modifier = Modifier.size(19.dp))
+            }
         }
     }
 }
