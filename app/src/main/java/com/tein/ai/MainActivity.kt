@@ -634,27 +634,10 @@ private fun MessageRow(
                         Text(if (thinkingActive) "Sedang menganalisis…" else "Menyiapkan jawaban…", color = SubText, fontSize = 13.sp)
                     }
                 } else {
-                    Box(
-                        Modifier.fillMaxWidth().pointerInput(message.id, streaming) {
-                            detectTapGestures(onLongPress = {
-                                if (!streaming && message.content.isNotBlank()) menuExpanded = true
-                            })
-                        }
-                    ) {
-                        Text(
-                            text = markdownLite(message.content),
-                            color = MainText, fontSize = 15.sp, lineHeight = 24.sp
-                        )
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            containerColor = PanelRaised
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Salin jawaban", color = MainText) },
-                                leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = SubText) },
-                                onClick = { menuExpanded = false; onCopy() }
-                            )
+                    Column(Modifier.fillMaxWidth()) {
+                        MarkdownContent(message.content)
+                        if (!streaming && message.content.isNotBlank()) {
+                            AssistantActionBar(onCopy = onCopy, source = message.content)
                         }
                     }
                 }
