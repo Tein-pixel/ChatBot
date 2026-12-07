@@ -849,9 +849,9 @@ private fun ManageApiPage(
     } else provider.models
 
     val providerHint = when (provider) {
-        AiProvider.GEMINI -> "Gemini 3.8 Flash memiliki harga Free Tier $0 pada dokumentasi saat ini. Kuota tetap dibatasi."
-        AiProvider.GROQ -> "Daftar model diambil dari API aktif Groq. Free tier memiliki batas akun; Developer tier memakai billing."
-        AiProvider.OPENROUTER -> "Daftar ini difilter ke model :free dan router openrouter/free. Free endpoint tetap memiliki rate limit."
+        AiProvider.GEMINI -> "Gemini 3.5 Flash tersedia pada Free Tier. Gemini 3.8 Flash disimpan sebagai cadangan untuk tugas yang lebih panjang."
+        AiProvider.GROQ -> "GPT-OSS 20B/120B tersedia di Groq. Dokumentasi menampilkan harga per token; biaya/kuota bergantung pada plan akun."
+        AiProvider.OPENROUTER -> "Nemotron 3.5 Lightning dan Gemma 4 31B memiliki varian :free. Endpoint gratis tetap dibatasi dan bisa sementara penuh."
     }
 
     Scaffold(
@@ -978,6 +978,7 @@ private fun ManageApiPage(
                                 modifier = Modifier.width(22.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(target.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(target.detail, color = SubText, fontSize = 9.sp, maxLines = 2, lineHeight = 12.sp)
                                 Text(
                                     if (state.configuredProviders.contains(target.provider)) {
                                         if (target.free) "API Key siap · gratis dengan rate limit" else "API Key siap · biaya/kuota mengikuti akun"
