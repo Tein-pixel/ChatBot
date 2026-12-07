@@ -208,6 +208,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(fallbackOrder = local.getFallbackOrder())
     }
 
+    fun selectFallbackTarget(index: Int, targetId: String) {
+        val current = _state.value.fallbackOrder
+        if (index !in current.indices || FallbackTarget.defaults.none { it.id == targetId }) return
+        if (current.withIndex().any { (slot, id) -> slot != index && id == targetId }) return
+        val updated = current.toMutableList().apply { this[index] = targetId }
+        local.setFallbackOrder(updated)
+        _state.value = _state.value.copy(fallbackOrder = local.getFallbackOrder(), fallbackNotice = "")
+    }
+
     fun clearAllChats() {
         invalidatedChatStreams.addAll(activeChatStreams)
         activeChatStreams.clear()
