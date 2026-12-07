@@ -70,21 +70,29 @@ jobs:
         run: gradle --no-daemon --stacktrace clean assembleDebug
 
       - name: Sign APK with permanent keystore
+        id: signing
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_KEY_ALIAS:-}" || -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
-            echo "::error::One or more Android signing secrets are missing."
-            exit 1
-          fi
           KEYSTORE_PATH="$RUNNER_TEMP/tein-ai-signing.jks"
           UNSIGNED_APK="app/build/outputs/apk/debug/app-debug.apk"
           SIGNED_APK="$RUNNER_TEMP/tein-ai-signed.apk"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
 
-          # JKS files start with FEEDFEED; PKCS12 uses ASN.1 DER.
-          KEYSTORE_HEADER="$(od -An -tx1 -N4 "$KEYSTORE_PATH" | tr -d ' \\n')"
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_KEY_ALIAS:-}" || -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            echo "::warning::Signing secrets are incomplete. Keeping the default Android debug signature for testing only."
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null || [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 could not be decoded. Keeping the default Android debug signature for testing only."
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+            rm -f "$KEYSTORE_PATH"
+            exit 0
+          fi
+
+          # JKS starts with FEEDFEED; modern keytool may create PKCS12 by default.
+          KEYSTORE_HEADER="$(od -An -tx1 -N4 "$KEYSTORE_PATH" | tr -d '[:space:]')"
           if [[ "$KEYSTORE_HEADER" == "feedfeed" ]]; then
             KEYSTORE_TYPE="JKS"
           else
@@ -94,20 +102,29 @@ jobs:
 
           if ! keytool -list -keystore "$KEYSTORE_PATH" -storetype "$KEYSTORE_TYPE" \
               -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::The decoded keystore is not valid for the detected format, or the store password/key alias is incorrect. Re-encode the original .jks/.keystore file into ANDROID_KEYSTORE_BASE64 and verify the alias/password locally."
-            exit 1
+            echo "::warning::The stored keystore, password, or alias is invalid. Keeping the default Android debug signature for testing only."
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+            rm -f "$KEYSTORE_PATH"
+            exit 0
           fi
 
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks "$KEYSTORE_PATH" \
-            --ks-type "$KEYSTORE_TYPE" \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "$SIGNED_APK" \
-            "$UNSIGNED_APK"
+          if ! "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-type "$KEYSTORE_TYPE" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$SIGNED_APK" \
+              "$UNSIGNED_APK"; then
+            echo "::warning::The key could not sign this APK. Keeping the default Android debug signature for testing only."
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+            rm -f "$KEYSTORE_PATH" "$SIGNED_APK"
+            exit 0
+          fi
+
           mv "$SIGNED_APK" "$UNSIGNED_APK"
           rm -f "$KEYSTORE_PATH"
+          echo "mode=permanent-keystore" >> "$GITHUB_OUTPUT"
 
       - name: Verify APK signature and print certificate fingerprints
         run: |
@@ -116,7 +133,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Tein-AI-debug-v${{ github.run_number }}
+          name: Tein-AI-v${{ github.run_number }}-${{ steps.signing.outputs.mode }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
