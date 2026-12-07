@@ -18,7 +18,7 @@
 ### Batasan yang tetap dipertahankan
 - Riwayat chat masih disimpan lokal di SharedPreferences JSON; migrasi Room/SQLite ditunda karena perlu migrasi dan pengujian data yang terpisah.
 - Binary lampiran gambar/PDF tetap tidak disalin ke riwayat lokal atau backup; penyimpanan permanen lampiran membutuhkan file-store dan siklus penghapusan yang dirancang khusus.
-- Context window tetap memakai batas konservatif berbasis karakter, bukan tokenizer spesifik provider. Estimasi token/biaya belum ditambahkan karena tokenisasi dan harga berbeda antar model/provider.
+- Context window tetap memakai batas maksimal 16 pesan dan sekitar 48.000 karakter; batas ini belum disesuaikan dengan tokenizer maupun ukuran konteks tiap model. Estimasi token/biaya belum ditambahkan karena tokenisasi dan harga berbeda antar model/provider.
 - Auto Fallback tetap dibatasi pada 12 slot yang dapat diatur ulang; penambahan slot bebas tidak diperlukan untuk memperbaiki reliability.
 - Certificate pinning, cloud sync, retry request coding otomatis, dan refactor state streaming besar tidak diterapkan pada patch ini karena berpotensi mengurangi kompatibilitas atau menduplikasi request berbayar.
 

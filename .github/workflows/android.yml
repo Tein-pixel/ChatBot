@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_NAME="$(awk -F '"' '/^[[:space:]]*versionName[[:space:]]*=/ { print $2; exit }' app/build.gradle.kts)"
           if [[ -z "$VERSION_NAME" ]]; then
             echo "::error::versionName was not found in app/build.gradle.kts"
             exit 1
