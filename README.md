@@ -1,6 +1,6 @@
 # Tein AI
 
-**Current release: 3.3.0.** Adds selectable Auto Fallback slots, expanded live-validated model catalogs, user-message long-press actions without text selection, and faster first-frame composition. Retains OpenAI Responses API support, streaming, attachments, local history, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
+**Current release: 3.3.1.** Adds DeepSeek V4.1 Flash 1017 Free and Gemini 3.1 Flash-Lite to the model catalog; keeps Auto Fallback to 12 configurable slots. Adds selectable Auto Fallback slots, expanded live-validated model catalogs, user-message long-press actions without text selection, and faster first-frame composition. Retains OpenAI Responses API support, streaming, attachments, local history, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
 
 
 Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
