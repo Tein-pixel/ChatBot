@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -137,12 +138,22 @@ private fun ChatScreen(vm: ChatViewModel) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val clipboard = LocalClipboardManager.current
-    var draft by remember(state.currentChatId) { mutableStateOf("") }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var apiManagerOpen by remember { mutableStateOf(false) }
-    var skillsOpen by remember { mutableStateOf(false) }
-    var backupOpen by remember { mutableStateOf(false) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var draftCache by rememberSaveable { mutableStateOf(HashMap<String, String>()) }
+    var draft by remember(state.currentChatId) {
+        mutableStateOf(draftCache[state.currentChatId].orEmpty())
+    }
+    fun updateDraft(value: String) {
+        draft = value
+        val updated = HashMap(draftCache)
+        if (value.isEmpty()) updated.remove(state.currentChatId)
+        else updated[state.currentChatId] = value
+        draftCache = updated
+    }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var apiManagerOpen by rememberSaveable { mutableStateOf(false) }
+    var skillsOpen by rememberSaveable { mutableStateOf(false) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.addAttachment(uri)
@@ -176,6 +187,7 @@ private fun ChatScreen(vm: ChatViewModel) {
             try {
                 val backup = withContext(Dispatchers.IO) { readBackupText(context, uri) }
                 val count = vm.importChatsJson(backup)
+                draftCache = HashMap()
                 draft = ""
                 Toast.makeText(context, "$count percakapan berhasil diimpor.", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
@@ -240,12 +252,10 @@ private fun ChatScreen(vm: ChatViewModel) {
                     state = state,
                     onNewChat = {
                         vm.newChat()
-                        draft = ""
                         scope.launch { drawerState.close() }
                     },
                     onSelectChat = { id ->
                         vm.loadChat(id)
-                        draft = ""
                         scope.launch { drawerState.close() }
                     },
                     onDeleteChat = vm::deleteChat,
@@ -308,20 +318,20 @@ private fun ChatScreen(vm: ChatViewModel) {
                         title = state.provider.label,
                         model = state.model,
                         onMenu = { scope.launch { drawerState.open() } },
-                        onNew = { vm.newChat(); draft = "" },
+                        onNew = { vm.newChat() },
                         onSettings = { settingsOpen = true }
                     )
                 },
                 bottomBar = {
                     Composer(
                         draft = draft,
-                        onDraft = { draft = it },
+                        onDraft = ::updateDraft,
                         state = state,
                         onSend = {
                             val canAttempt = state.hasApiKey ||
                                 (state.autoFallbackEnabled && state.configuredProviders.isNotEmpty())
                             vm.sendMessage(draft)
-                            if (canAttempt) draft = ""
+                            if (canAttempt) updateDraft("")
                         },
                         onCamera = ::launchCamera,
                         onPhoto = { photoPicker.launch("image/*") },
@@ -368,7 +378,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         }
                     }
                     if (state.messages.isEmpty()) {
-                        WelcomePane(Modifier.weight(1f), onSuggestion = { draft = it })
+                        WelcomePane(Modifier.weight(1f), onSuggestion = ::updateDraft)
                     } else {
                         LazyColumn(
                             state = listState,
@@ -383,7 +393,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                                     thinkingActive = state.thinkingEnabled && state.isStreaming && message == state.messages.lastOrNull(),
                                     onCopy = { clipboard.setText(AnnotatedString(message.content)) },
                                     onEdit = {
-                                        draft = message.content
+                                        updateDraft(message.content)
                                         vm.editMessage(message)
                                     }
                                 )
