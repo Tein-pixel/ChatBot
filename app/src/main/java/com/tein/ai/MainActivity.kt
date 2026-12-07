@@ -354,7 +354,7 @@ private fun HeaderBar(
             Text("Tein AI", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("$title · $model", color = SubText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        RoundIcon(Icons.Default.EditSquare, "Obrolan baru", onNew)
+        RoundIcon(Icons.Default.Edit, "Obrolan baru", onNew)
         Spacer(Modifier.width(7.dp))
         RoundIcon(Icons.Default.MoreHoriz, "Pengaturan", onSettings)
     }
@@ -388,7 +388,7 @@ private fun DrawerPane(
             Text("Tein AI", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MainText, modifier = Modifier.weight(1f))
             Icon(Icons.Default.Search, "Cari obrolan", tint = SubText, modifier = Modifier.size(22.dp))
         }
-        DrawerAction(Icons.Default.EditSquare, "Obrolan baru", onNewChat)
+        DrawerAction(Icons.Default.Edit, "Obrolan baru", onNewChat)
         DrawerAction(Icons.Default.Extension, "Skill & plugin", onSkills)
         DrawerAction(Icons.Default.Tune, "Pengaturan", onSettings)
         Spacer(Modifier.height(21.dp))
