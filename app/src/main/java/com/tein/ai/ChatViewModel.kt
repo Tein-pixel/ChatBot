@@ -51,13 +51,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun initialState(): ChatUiState {
         val saved = local.getChats()
-        val current = saved.firstOrNull() ?: ChatSession()
-        if (saved.isEmpty()) local.saveChat(current)
+        val current = saved.firstOrNull()
         val provider = local.getProvider()
         return ChatUiState(
-            chats = if (saved.isEmpty()) listOf(current) else saved,
-            currentChatId = current.id,
-            messages = current.messages,
+            chats = saved,
+            currentChatId = current?.id.orEmpty(),
+            messages = current?.messages.orEmpty(),
             provider = provider,
             model = local.getModel().ifBlank { provider.defaultModel },
             mode = local.getMode(),
@@ -86,14 +85,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         local.saveChat(updated)
         val chats = (listOf(updated) + _state.value.chats.filterNot { it.id == updated.id })
             .sortedByDescending { it.updatedAt }
-        _state.value = _state.value.copy(chats = chats, messages = messages)
+        _state.value = _state.value.copy(chats = chats, currentChatId = updated.id, messages = messages)
     }
 
     fun newChat() {
         val chat = ChatSession()
-        local.saveChat(chat)
         _state.value = _state.value.copy(
-            chats = listOf(chat) + _state.value.chats,
             currentChatId = chat.id,
             messages = emptyList(),
             pendingAttachments = emptyList(),
@@ -116,12 +113,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteChat(id: String) {
         local.deleteChat(id)
         val remaining = _state.value.chats.filterNot { it.id == id }
-        val next = remaining.firstOrNull() ?: ChatSession().also { local.saveChat(it) }
+        val next = remaining.firstOrNull()
         val wasCurrent = _state.value.currentChatId == id
         _state.value = _state.value.copy(
-            chats = if (remaining.isEmpty()) listOf(next) else remaining,
-            currentChatId = if (wasCurrent) next.id else _state.value.currentChatId,
-            messages = if (wasCurrent) next.messages else _state.value.messages
+            chats = remaining,
+            currentChatId = if (wasCurrent) next?.id.orEmpty() else _state.value.currentChatId,
+            messages = if (wasCurrent) next?.messages.orEmpty() else _state.value.messages
         )
     }
 
