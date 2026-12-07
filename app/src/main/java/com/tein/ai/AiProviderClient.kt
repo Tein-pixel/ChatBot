@@ -267,11 +267,16 @@ class AiProviderClient {
             }
             contents.put(JSONObject().put("role", if (message.role == "assistant") "model" else "user").put("parts", parts))
         }
+        val generationConfig = JSONObject()
+            .put("temperature", if (mode == ResponseMode.FAST) 0.45 else 0.7)
+            .put("maxOutputTokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+        // Gemini 3+ exposes a native thinking level. Do not send the deprecated thinkingBudget.
+        if (mode == ResponseMode.DEEP && model.startsWith("gemini-3")) {
+            generationConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "HIGH"))
+        }
         val body = JSONObject().put("contents", contents)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            .put("generationConfig", JSONObject()
-                .put("temperature", if (mode == ResponseMode.FAST) 0.45 else 0.7)
-                .put("maxOutputTokens", if (mode == ResponseMode.DEEP) 4096 else 2048))
+            .put("generationConfig", generationConfig)
         val encoded = java.net.URLEncoder.encode(model, "UTF-8")
         return Request.Builder()
             .url("https://generativelanguage.googleapis.com/v1beta/models/$encoded:streamGenerateContent?alt=sse")
@@ -312,6 +317,11 @@ class AiProviderClient {
             .put("input", input)
             .put("stream", true)
             .put("max_output_tokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+        // Enable native reasoning on the GPT-6 model family; request only a provider summary,
+        // never raw private reasoning tokens.
+        if (mode == ResponseMode.DEEP && model.startsWith("gpt-6")) {
+            body.put("reasoning", JSONObject().put("effort", "high").put("summary", "auto"))
+        }
         return Request.Builder()
             .url("https://api.openai.com/v1/responses")
             .header("Authorization", "Bearer $key")
@@ -348,6 +358,14 @@ class AiProviderClient {
         val body = JSONObject().put("model", model).put("messages", list).put("stream", true)
             .put("temperature", if (mode == ResponseMode.FAST) 0.45 else 0.7)
             .put("max_tokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+        if (mode == ResponseMode.DEEP && provider == AiProvider.GROQ &&
+            model in setOf("openai/gpt-oss-20b", "openai/gpt-oss-120b")) {
+            body.put("reasoning_effort", "high").put("include_reasoning", false)
+        }
+        if (mode == ResponseMode.DEEP && provider == AiProvider.OPENROUTER &&
+            listOf("reason", "nemotron", "deepseek", "qwq", "qwen3", "r1").any { model.contains(it, ignoreCase = true) }) {
+            body.put("reasoning", JSONObject().put("effort", "high").put("exclude", true))
+        }
         val endpoint = if (provider == AiProvider.GROQ)
             "https://api.groq.com/openai/v1/chat/completions"
         else "https://openrouter.ai/api/v1/chat/completions"
