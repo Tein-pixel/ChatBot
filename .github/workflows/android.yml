@@ -82,9 +82,25 @@ jobs:
           SIGNED_APK="$RUNNER_TEMP/tein-ai-signed.apk"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
+
+          # JKS files start with FEEDFEED; PKCS12 uses ASN.1 DER.
+          KEYSTORE_HEADER="$(od -An -tx1 -N4 "$KEYSTORE_PATH" | tr -d ' \\n')"
+          if [[ "$KEYSTORE_HEADER" == "feedfeed" ]]; then
+            KEYSTORE_TYPE="JKS"
+          else
+            KEYSTORE_TYPE="PKCS12"
+          fi
+          echo "Detected keystore container: $KEYSTORE_TYPE"
+
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storetype "$KEYSTORE_TYPE" \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::The decoded keystore is not valid for the detected format, or the store password/key alias is incorrect. Re-encode the original .jks/.keystore file into ANDROID_KEYSTORE_BASE64 and verify the alias/password locally."
+            exit 1
+          fi
+
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
             --ks "$KEYSTORE_PATH" \
-            --ks-type JKS \
+            --ks-type "$KEYSTORE_TYPE" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEY_PASSWORD \
