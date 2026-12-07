@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -561,7 +562,9 @@ private fun MessageRow(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (message.content.isNotBlank()) {
-                        Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+                        SelectionContainer {
+                            Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+                        }
                     }
                     if (message.attachments.isNotEmpty()) {
                         Spacer(Modifier.height(7.dp))
