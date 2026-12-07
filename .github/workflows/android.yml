@@ -40,9 +40,19 @@ jobs:
           gradle-version: "8.9"
 
       - name: Install Android 35 packages
+        shell: bash
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-          test -x "$SDKMANAGER"
+          set -euo pipefail
+          echo "Android SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager was not found under $ANDROID_HOME/cmdline-tools"
+            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "Using SDK manager: $SDKMANAGER"
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
@@ -50,7 +60,7 @@ jobs:
         run: |
           java -version
           gradle --version
-          "$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager" --list_installed
+          "$SDKMANAGER" --list_installed
 
       - name: Build APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
