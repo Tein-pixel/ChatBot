@@ -1,5 +1,8 @@
 # Tein AI
 
+**Current release: 2.4.0.** Optional Auto Fallback can continue an interrupted response with another configured provider/model. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
+
+
 Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
 
 ## Fitur
