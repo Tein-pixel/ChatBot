@@ -1,0 +1,284 @@
+package com.tein.ai
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.Markwon
+import io.noties.markwon.ext.tables.TablePlugin
+import io.noties.markwon.syntax.Prism4jSyntaxHighlight
+import io.noties.markwon.syntax.SyntaxHighlightPlugin
+import io.noties.prism4j.Prism4j
+import io.noties.prism4j.theme.Prism4jThemeDarkula
+import android.text.method.LinkMovementMethod
+import android.webkit.WebSettings
+import android.webkit.WebViewClient
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+
+private val CodeSurface = Color(0xFF171819)
+private val CodeBorder = Color(0xFF303236)
+private val CodeText = Color(0xFFD9DEEA)
+private val CodeAccent = Color(0xFFB7C9F5)
+
+private fun buildChatMarkwon(context: Context): Markwon {
+    val prism = Prism4j(GeneratedGrammarLocator())
+    val syntaxTheme = Prism4jThemeDarkula.create()
+    return Markwon.builder(context)
+        .usePlugin(TablePlugin.create(context))
+        .usePlugin(SyntaxHighlightPlugin.create(prism, syntaxTheme))
+        .build()
+}
+
+@Composable
+fun MarkdownContent(source: String) {
+    val parts = remember(source) {
+        val pattern = Regex("(?s)\\x60{3}([^\\n\\x60]*)\\n(.*?)(?:\\x60{3}|\\z)")
+        val matches = pattern.findAll(source).toList()
+        buildList {
+            var cursor = 0
+            matches.forEach { match ->
+                val prose = source.substring(cursor, match.range.first)
+                if (prose.isNotBlank()) add(MarkdownPart.Prose(prose))
+                add(MarkdownPart.Code(match.groupValues[2].trimEnd(), match.groupValues[1].trim().ifBlank { "code" }))
+                cursor = match.range.last + 1
+            }
+            val tail = source.substring(cursor)
+            if (tail.isNotBlank()) add(MarkdownPart.Prose(tail))
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        parts.forEach { part ->
+            when (part) {
+                is MarkdownPart.Prose -> MarkdownProse(part.value)
+                is MarkdownPart.Code -> CodeBlockCard(part.code, part.language)
+            }
+        }
+    }
+}
+
+private sealed interface MarkdownPart {
+    data class Prose(val value: String) : MarkdownPart
+    data class Code(val code: String, val language: String) : MarkdownPart
+}
+
+@Composable
+private fun MarkdownProse(markdown: String) {
+    val context = LocalContext.current
+    val renderer = remember(context) { buildChatMarkwon(context) }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { ctx ->
+            TextView(ctx).apply {
+                setTextColor(AndroidColor.rgb(242, 242, 243))
+                textSize = 15f
+                setLineSpacing(3f, 1.12f)
+                setTextIsSelectable(true)
+                movementMethod = LinkMovementMethod.getInstance()
+                setPadding(0, 0, 0, 0)
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+                linksClickable = true
+            }
+        },
+        update = { textView ->
+            renderer.setMarkdown(textView, markdown)
+        }
+    )
+}
+
+@Composable
+private fun CodeBlockCard(code: String, language: String) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var previewMode by remember(code) { mutableStateOf(false) }
+    var expanded by remember(code) { mutableStateOf(false) }
+    val isHtml = language.lowercase() in setOf("html", "htm", "xhtml")
+
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .background(CodeSurface)
+            .border(1.dp, CodeBorder, RoundedCornerShape(13.dp))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (isHtml) "HTML · Artifact" else language.uppercase(),
+                color = CodeAccent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (isHtml) {
+                TextButton(
+                    onClick = { previewMode = !previewMode },
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(if (previewMode) "Kode" else "Pratinjau", color = CodeAccent, fontSize = 11.sp)
+                }
+            }
+            IconButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(code))
+                    Toast.makeText(context, "Kode $language disalin", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Default.ContentCopy, "Salin kode", tint = Color(0xFFB9BCC5), modifier = Modifier.size(17.dp))
+            }
+            IconButton(onClick = { expanded = true }, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.OpenInFull, "Perbesar kode", tint = Color(0xFFB9BCC5), modifier = Modifier.size(17.dp))
+            }
+        }
+        HorizontalDivider(color = CodeBorder)
+        if (isHtml && previewMode) {
+            HtmlArtifactPreview(code)
+        } else {
+            SelectionContainer {
+                Text(
+                    code,
+                    color = CodeText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(12.dp)
+                )
+            }
+        }
+    }
+
+    if (expanded) {
+        Dialog(onDismissRequest = { expanded = false }) {
+            Surface(
+                color = CodeSurface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp)
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(language.uppercase(), color = CodeAccent, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(code))
+                            Toast.makeText(context, "Kode disalin", Toast.LENGTH_SHORT).show()
+                        }) { Text("Salin", color = CodeAccent) }
+                        TextButton(onClick = { expanded = false }) { Text("Tutup", color = Color.LightGray) }
+                    }
+                    HorizontalDivider(color = CodeBorder)
+                    SelectionContainer {
+                        Text(
+                            code,
+                            color = CodeText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .horizontalScroll(rememberScrollState())
+                                .padding(top = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HtmlArtifactPreview(source: String) {
+    val html = remember(source) {
+        val value = source.trim()
+        if (value.contains("<html", ignoreCase = true) || value.startsWith("<!doctype", ignoreCase = true)) {
+            value
+        } else {
+            "<!doctype html><html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>$value</body></html>"
+        }
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(230.dp),
+        factory = { context ->
+            WebView(context).apply {
+                setBackgroundColor(AndroidColor.WHITE)
+                settings.javaScriptEnabled = false
+                settings.domStorageEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkLoads = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest
+                    ): Boolean = true
+                }
+                loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
+            }
+        },
+        update = { webView ->
+            if (webView.tag != html) {
+                webView.tag = html
+                webView.loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
+            }
+        }
+    )
+}
+
+@Composable
+fun AssistantActionBar(onCopy: () -> Unit, source: String) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = {
+            onCopy()
+            Toast.makeText(context, "Jawaban disalin", Toast.LENGTH_SHORT).show()
+        }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.ContentCopy, "Salin jawaban", tint = Color(0xFF929498), modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, source)
+            }
+            context.startActivity(Intent.createChooser(intent, "Bagikan jawaban"))
+        }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.Share, "Bagikan jawaban", tint = Color(0xFF929498), modifier = Modifier.size(18.dp))
+        }
+    }
+}
