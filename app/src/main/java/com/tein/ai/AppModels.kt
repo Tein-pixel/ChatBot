@@ -9,19 +9,22 @@ enum class AiProvider(
     val models: List<String>
 ) {
     GEMINI("gemini", "Gemini", "gemini-3.8-flash", listOf(
-        "gemini-3.8-flash"
+        "gemini-3.8-flash",
+        "gemini-3.7-flash"
     )),
-    GROQ("groq", "Groq", "openai/gpt-oss-20b", listOf(
-        "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"
+    GROQ("groq", "Groq", "openai/gpt-oss-120b", listOf(
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b"
     )),
     OPENROUTER("openrouter", "OpenRouter", "openrouter/free", listOf(
         "openrouter/free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "baidu/ernie-5.5-flash-preview:free",
         "nvidia/nemotron-3.5-super-vl:free",
-        "nvidia/nemotron-3-nano-omni-30b-a3b:free",
-        "recursive/flint-1.1:free",
-        "liquid/lfm3-1.7b:free"
+        "nvidia/nemotron-3.5-lightning:free",
+        "particle-ai/particle-1:free",
+        "recursive/flint-v1.1:free"
     ));
 
     companion object {
