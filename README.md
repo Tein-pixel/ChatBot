@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build APK terbaru: #110** · **7 Desember 2026**
+**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build terakhir yang mengubah kode aplikasi: #110** · **7 Desember 2026**
 
 Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
@@ -11,7 +11,7 @@ Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jet
 
 ## Tautan penting
 
-- [Build APK terbaru — GitHub Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
+- [Build kode aplikasi 3.3.1 — GitHub Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
 - [Riwayat perubahan](CHANGELOG.md)
 - [Dokumentasi Auto Fallback](docs/AUTO_FALLBACK.md)
 - [Catatan review repositori dan integrasi](docs/REPOSITORY_REVIEW.md)
