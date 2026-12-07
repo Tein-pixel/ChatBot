@@ -59,8 +59,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private fun initialState(): ChatUiState {
+        // Keep persisted conversations in history, but always start a fresh,
+        // empty composer when the app/process is opened again.
         val saved = local.getChats()
-        val current = saved.firstOrNull()
         val savedProvider = local.getProvider()
         val provider = if (savedProvider.freeFallbackAllowed) savedProvider else AiProvider.GEMINI
         if (provider != savedProvider) {
@@ -69,8 +70,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         return ChatUiState(
             chats = saved,
-            currentChatId = current?.id.orEmpty(),
-            messages = current?.messages.orEmpty(),
+            currentChatId = "",
+            messages = emptyList(),
             provider = provider,
             model = resolveSavedModel(provider),
             mode = local.getMode(),
