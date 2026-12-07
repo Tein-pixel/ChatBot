@@ -68,12 +68,11 @@ class AiProviderClient {
                     }
                 }
                 AiProvider.GROQ -> {
-                    // Groq Free Plan currently documents these three chat models.
-                    // Do not expose every active / paid API model as "free".
-                    val freeChatIds = setOf(
+                    // Keep the two requested GPT-OSS chat models in the picker.
+                    // Groq documents per-token pricing; do not label them as free.
+                    val supportedChatIds = setOf(
                         "openai/gpt-oss-120b",
-                        "openai/gpt-oss-20b",
-                        "qwen/qwen3.8-27b"
+                        "openai/gpt-oss-20b"
                     )
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
@@ -81,7 +80,7 @@ class AiProviderClient {
                             val item = items.optJSONObject(i) ?: continue
                             val id = item.optString("id")
                             val active = !item.has("active") || item.optBoolean("active", true)
-                            if (active && id in freeChatIds) add(id)
+                            if (active && id in supportedChatIds) add(id)
                         }
                     }
                 }
@@ -97,8 +96,8 @@ class AiProviderClient {
                             val output = architecture.optJSONArray("output_modalities") ?: JSONArray()
                             val acceptsText = (0 until input.length()).any { input.optString(it) == "text" }
                             val returnsText = (0 until output.length()).any { output.optString(it) == "text" }
-                            val zeroPriced = pricing.optString("prompt") == "0" &&
-                                pricing.optString("completion") == "0"
+                            val zeroPriced = (pricing.optString("prompt").toDoubleOrNull() ?: -1.0) == 0.0 &&
+                                (pricing.optString("completion").toDoubleOrNull() ?: -1.0) == 0.0
                             val freeVariant = id.endsWith(":free")
                             val nonChat = listOf("embed", "rerank", "decider", "toolcall", "transcribe", "tts", "audio")
                                 .any { id.contains(it, ignoreCase = true) }
