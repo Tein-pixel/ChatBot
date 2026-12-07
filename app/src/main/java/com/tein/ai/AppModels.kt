@@ -10,24 +10,59 @@ enum class AiProvider(
     val freeTierAvailable: Boolean
 ) {
     GEMINI("gemini", "Gemini", "gemini-3.8-flash", listOf(
+        "gemini-4-hydrogen",
         "gemini-3.8-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
-        "gemini-3-flash-preview"
+        "gemini-omni-1.2-flash"
     ), true),
     GROQ("groq", "Groq", "openai/gpt-oss-20b", listOf(
         "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b",
+        "meta-llama/llama-3.3-70b-versatile"
     ), false),
-    OPENROUTER("openrouter", "OpenRouter", "nvidia/nemotron-3-ultra-550b-a55b:free", listOf(
+    OPENROUTER("openrouter", "OpenRouter", "deepseek/deepseek-v4-flash:free", listOf(
+        "deepseek/deepseek-r1:free",
+        "deepseek/deepseek-chat:free",
+        "deepseek/deepseek-r1-0528:free",
+        "deepseek/deepseek-r1-0528-qwen3-8b:free",
+        "deepseek/deepseek-r1-distill-llama-70b:free",
+        "deepseek/deepseek-r1-distill-qwen-14b:free",
+        "deepseek/deepseek-v3-base:free",
+        "deepseek/deepseek-v4-flash:free",
+        "deepseek/deepseek-v4-flash-0731:free",
+        "tngtech/deepseek-r1t2-chimera:free",
+        "qwen/qwen3.6-plus:free",
+        "qwen/qwen3-coder:free",
+        "qwen/qwen3-next-80b-a3b-instruct:free",
+        "qwen/qwen2.5-vl-72b-instruct:free",
+        "minimax/minimax-m2.5:free",
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "nvidia/nemotron-3-super-120b-a12b:free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "baidu/ernie-5.5-flash-preview:free",
         "nvidia/nemotron-3.5-super-vl:free",
         "nvidia/nemotron-3.5-lightning:free",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-        "recursive/flint-v1.1:free",
+        "nvidia/nemotron-nano-12b-v2-vl:free",
+        "openai/gpt-oss-120b:free",
+        "openai/gpt-oss-20b:free",
+        "stepfun/step-3.5-flash:free",
+        "z-ai/glm-4.5-air:free",
+        "arcee-ai/trinity-large-preview:free",
+        "arcee-ai/trinity-mini:free",
         "google/gemma-4-26b-a4b-it:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-3-27b-it:free",
+        "baidu/ernie-5.5-flash-preview:free",
+        "cohere/north-mini-code:free",
+        "microsoft/mai-ds-r1:free",
+        "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+        "recursive/flint-v1.0:free",
+        "dots-studio/dots-3-note-preview:free",
+        "thinkingmachines/inkling-2-small:free",
+        "inclusionai/ling-3.0-flash:free",
         "openrouter/free"
     ), true),
     OPENAI("openai", "OpenAI", "gpt-6.1-terra", listOf(
@@ -67,19 +102,18 @@ data class FallbackTarget(
         // Ordered for quick recovery first; OpenRouter's free router is the final safety net.
         // Free-tier routes only. Paid Groq/OpenAI API routes are never auto-selected.
         val defaults = listOf(
-            FallbackTarget(AiProvider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", "Prioritas utama · Flash terbaru dengan Free Tier", true),
-            FallbackTarget(AiProvider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", "Cadangan Gemini · Free Tier", true),
-            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra", "Reasoning/coding panjang · gratis dengan rate limit", true),
-            FallbackTarget(AiProvider.OPENROUTER, "baidu/ernie-5.5-flash-preview:free", "ERNIE 5.5 Flash Preview", "Model cepat coding/agent · masih Preview", true),
-            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3.5-super-vl:free", "Nemotron 3.5 Super VL", "Multimodal · input gambar/dokumen", true),
-            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3.5-lightning:free", "Nemotron 3.5 Lightning", "Prioritas throughput dan respons cepat", true),
-            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "Nemotron 3 Nano Omni", "Multimodal ringan · availability dapat berubah", true),
-            FallbackTarget(AiProvider.OPENROUTER, "recursive/flint-v1.1:free", "Flint 1.1", "Spesialis coding agent · masih baru", true),
-            FallbackTarget(AiProvider.OPENROUTER, "google/gemma-4-26b-a4b-it:free", "Gemma 4 26B A4B IT", "Model umum multimodal · gratis", true),
-            FallbackTarget(AiProvider.GEMINI, "gemini-3.5-flash", "Gemini 3.5 Flash", "Cadangan generasi sebelumnya · Free Tier", true),
+            FallbackTarget(AiProvider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", "Cepat · prioritas utama", true),
+            FallbackTarget(AiProvider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", "Model generasi baru · periksa kuota API", true),
+            FallbackTarget(AiProvider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", "Cadangan Gemini", true),
             FallbackTarget(AiProvider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Ringan untuk tugas sederhana", true),
-            FallbackTarget(AiProvider.GEMINI, "gemini-3-flash-preview", "Gemini 3 Flash Preview", "Model preview lama · prioritas rendah", true),
-            FallbackTarget(AiProvider.OPENROUTER, "openrouter/free", "OpenRouter Free Router", "Penyelamat terakhir · router memilih model gratis yang cocok", true)
+            FallbackTarget(AiProvider.OPENROUTER, "deepseek/deepseek-v4-flash:free", "DeepSeek V4 Flash", "Reasoning dan coding · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "deepseek/deepseek-r1:free", "DeepSeek R1", "Reasoning · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "qwen/qwen3.6-plus:free", "Qwen 3.6 Plus", "Coding dan agentic workflow · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "minimax/minimax-m2.5:free", "MiniMax M2.5", "Coding dan produktivitas · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra", "Reasoning panjang · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3.5-lightning:free", "Nemotron 3.5 Lightning", "Respons cepat · free tier", true),
+            FallbackTarget(AiProvider.OPENROUTER, "openai/gpt-oss-120b:free", "GPT-OSS 120B", "Model umum dan reasoning · free route", true),
+            FallbackTarget(AiProvider.OPENROUTER, "openrouter/free", "OpenRouter Free Router", "Router memilih model gratis yang tersedia", true)
         )
     }
 }
