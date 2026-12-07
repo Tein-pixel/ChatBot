@@ -1,53 +1,128 @@
 # Tein AI
 
-**Current release: 3.3.1.** Adds DeepSeek V4.1 Flash 1017 Free and Gemini 3.1 Flash-Lite to the model catalog; keeps Auto Fallback to 12 configurable slots. Adds selectable Auto Fallback slots, expanded live-validated model catalogs, user-message long-press actions without text selection, and faster first-frame composition. Retains OpenAI Responses API support, streaming, attachments, local history, and compact functional Settings. Auto Fallback uses free-tier routes only. See [Auto Fallback documentation](docs/AUTO_FALLBACK.md).
+**Versi aplikasi: 3.3.1** · **versionCode: 14** · **Build APK terbaru: #110** · **7 Desember 2026**
 
+Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
-Android chatbot native (Kotlin + Jetpack Compose), package name: `com.tein.ai`.
+- **Package:** `com.tein.ai`
+- **Minimum Android:** Android 10 (API 29)
+- **Target SDK:** Android 15 (API 35)
+- **Teknologi:** Kotlin, Jetpack Compose, Material 3, OkHttp, Kotlin Coroutines
 
-## Fitur
-- Multi-provider: Google Gemini, Groq, OpenRouter, dan OpenAI. Gemini/OpenRouter have free-tier routes; Groq/OpenAI API models are paid.
-- Streaming response (SSE), pemilih model dan ID model kustom.
-- API key disimpan terenkripsi memakai Android Keystore (AES-GCM).
-- Riwayat chat lokal, edit pesan pengguna, salin jawaban, dan system prompt.
-- Mode Cepat, Berpikir, dan Berpikir lebih keras.
-- Skill prompt buatan pengguna (instruksi yang disisipkan ke system prompt).
-- Lampiran foto, kamera, PDF, dan file teks.
-- Tema dark charcoal, composer bergaya ChatGPT, drawer riwayat, serta splash animation.
-- Google account picker menggunakan Credential Manager.
+## Tautan penting
 
-## Repository review
+- [Build APK terbaru — GitHub Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
+- [Riwayat perubahan](CHANGELOG.md)
+- [Dokumentasi Auto Fallback](docs/AUTO_FALLBACK.md)
+- [Catatan review repositori dan integrasi](docs/REPOSITORY_REVIEW.md)
 
-The source review and integration decisions for the 12 requested repositories are documented in [`docs/REPOSITORY_REVIEW.md`](docs/REPOSITORY_REVIEW.md). Only compatible API/model-discovery and safe skill concepts are adapted; external API keys and executable third-party skills are not bundled.
+## Fitur utama
 
-## Build
-Workflow GitHub Actions `.github/workflows/android.yml` membuat APK debug pada setiap push ke `main` atau melalui `workflow_dispatch`.
+### Provider AI dan katalog model
 
-APK tersedia di tab **Actions → Android APK → Artifacts**.
+Tein AI mendukung empat provider:
 
-Build lokal membutuhkan JDK 17, Gradle 8.9, Android SDK Platform 35, dan Build Tools 35.0.0:
+| Provider | Integrasi | Status biaya dan Auto Fallback |
+|---|---|---|
+| **Google Gemini** | Gemini API dengan streaming; daftar model diperiksa terhadap model yang tersedia pada API key. | Model Free Tier yang didukung dapat menjadi rute Auto Fallback, sesuai kuota akun. |
+| **Groq** | API kompatibel OpenAI; daftar model chat dimuat dari endpoint provider. | API model Groq bersifat berbayar dan tidak dipakai Auto Fallback gratis. |
+| **OpenRouter** | Katalog model chat diperbarui dari metadata provider; rute gratis diperiksa berdasarkan harga dan modalitas teks. | Rute `:free` dapat digunakan Auto Fallback. DeepSeek V4.1 Flash 1017 tersedia sebagai model berbayar dan **bukan** rute fallback gratis. |
+| **OpenAI** | Model GPT yang tersedia pada akun dimuat dari API dan dipanggil melalui Responses API. | Penggunaan API ditagih terpisah dari langganan ChatGPT dan tidak dipakai Auto Fallback gratis. |
+
+Pemilih model menyediakan penyegaran katalog dan input ID model manual. Model yang terlihat di katalog belum tentu dapat dipakai oleh setiap akun, mendukung semua jenis lampiran, atau selalu tersedia; akses dan kuota tetap ditentukan provider.
+
+### Chat, input, dan streaming
+
+- Jawaban AI dialirkan bertahap melalui **Server-Sent Events (SSE)**, bukan ditampilkan hanya setelah seluruh jawaban selesai.
+- Tersedia mode **Cepat**, **Berpikir**, dan **Berpikir lebih keras**. Permintaan reasoning native digunakan hanya pada model/provider yang mendukungnya.
+- Composer mendukung teks multiline. Tombol **Enter** menambahkan baris baru; tombol panah adalah aksi kirim.
+- Tinggi composer bertambah mengikuti isi sampai batas tampilan. Setelah batas tercapai, teks tetap dapat digulir di dalam kolom.
+- Indentasi dan baris baru pada prompt/kode dipertahankan ketika pesan dikirim.
+- Riwayat percakapan disimpan lokal. Aplikasi membuka obrolan baru saat dijalankan ulang; percakapan lama tetap tersedia di drawer dan dibuka saat dipilih.
+- Pesan pengguna dapat diedit; pesan/jawaban dapat disalin. Tersedia penghapusan percakapan dan penghapusan seluruh riwayat.
+
+### Auto Fallback
+
+Auto Fallback menyediakan **12 slot rute default yang dapat dipilih ulang dan diurutkan pengguna**. Saat provider/model utama mengalami kuota habis, rate limit, model tidak tersedia, gangguan jaringan, atau kegagalan sementara yang dikenali, aplikasi dapat mencoba rute cadangan berikutnya yang sudah dikonfigurasi.
+
+- Hanya rute yang ditandai sebagai Free Tier yang masuk daftar fallback.
+- Setiap provider cadangan harus memiliki API key milik pengguna.
+- Rute Groq/OpenAI berbayar dan model OpenRouter berbayar tidak otomatis dipilih.
+- Jika respons sebelumnya sudah menghasilkan sebagian teks, hasil yang diterima tetap disimpan dan model berikutnya diminta melanjutkan dari bagian terakhir.
+- Fallback tidak dapat menjamin kuota, kecepatan, kualitas, atau ketersediaan provider.
+
+Daftar 12 slot dan aturan failover tercantum di [docs/AUTO_FALLBACK.md](docs/AUTO_FALLBACK.md).
+
+### Format jawaban dan coding
+
+- Render Markdown, termasuk tabel.
+- Blok kode dengan syntax highlighting melalui Prism.
+- Kartu kode dengan aksi salin.
+- Preview artefak HTML di dalam aplikasi.
+- Teks jawaban dapat dipilih dan disalin.
+
+### Lampiran dan skill
+
+- Lampiran melalui kamera, pemilih foto, atau pemilih file.
+- Format yang diproses aplikasi: gambar, PDF, serta file teks seperti TXT, Markdown, JSON, CSV, XML, HTML, log, Kotlin, Java, JavaScript, Python, YAML dan YML.
+- Dukungan gambar/PDF bergantung pada provider dan model yang dipilih. PDF dikirim langsung sebagai lampiran hanya melalui Gemini pada versi ini.
+- Skill adalah instruksi prompt yang disimpan lokal, bukan plugin executable. Tersedia skill bawaan dan pengguna dapat membuat, memilih, atau menghapus skill sendiri.
+
+### Riwayat dan backup
+
+- Riwayat chat tersimpan di perangkat.
+- Backup mengekspor hingga 40 percakapan ke JSON dan dapat diimpor untuk digabung dengan riwayat lokal.
+- API key tidak disertakan dalam backup.
+- Data biner gambar/PDF tidak dimasukkan ke backup; nama lampiran dan teks yang tersimpan dapat ikut diekspor.
+- Konteks yang dikirim ke provider dibatasi hingga 16 pesan terbaru dan sekitar 48.000 karakter. Pesan terbaru tetap dipertahankan; batas konteks ini tidak menghapus transkrip penuh yang disimpan secara lokal.
+
+## Menyiapkan aplikasi
+
+1. Instal APK hasil build.
+2. Buka **Kelola API & Model** dari drawer.
+3. Pilih provider dan masukkan API key milik sendiri.
+4. Simpan key, pilih model dari katalog atau masukkan ID model manual.
+5. Untuk memakai Auto Fallback, aktifkan fiturnya, susun 12 slot yang diinginkan, dan pastikan API key provider cadangan sudah tersimpan.
+
+Kunci API tidak dibuat oleh aplikasi. Jangan membagikan API key atau memasukkannya ke commit repository.
+
+## Build APK
+
+Workflow GitHub Actions `.github/workflows/android.yml` berjalan otomatis saat ada push ke branch `main`, atau dapat dijalankan manual melalui `workflow_dispatch`.
+
+Build lokal membutuhkan:
+
+- JDK 17
+- Gradle 8.9
+- Android SDK Platform 35
+- Android Build Tools 35.0.0
+
+Perintah build:
 
 ```bash
-gradle --no-daemon assembleDebug
+gradle --no-daemon clean assembleDebug
 ```
 
-## Konfigurasi provider
-Masukkan API Key melalui Pengaturan di aplikasi. Key tidak disimpan di repository. Model dapat dipilih dari daftar atau diisi manual.
+APK debug dihasilkan di:
 
-- Gemini: Google AI Studio API key. The picker only lists known free-tier chat models still exposed by the key's model endpoint.
-- Groq: Groq API key. GPT-OSS API usage is billed per token and is excluded from free Auto Fallback.
-- OpenRouter: OpenRouter API key. The picker discovers live chat models, validates free routes using zero input/output prices, and also exposes DeepSeek V4.1 Flash 1017 using its current paid slug with a clear paid label. Auto Fallback never uses paid routes.
-- OpenAI: OpenAI API key. Accessible GPT models are discovered from the account and called using the Responses API. API billing is separate from ChatGPT; a ChatGPT Free plan does not include automatic API credits. OpenAI is excluded from free Auto Fallback.
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-Catatan dukungan lampiran:
-- Gemini accepts images and PDFs on models that support those inputs.
-- OpenRouter image input is offered only when current model metadata indicates image support.
-- OpenAI Responses API accepts text and images on compatible GPT models. PDF processing remains through Gemini in this version.
-- PDF dikirim langsung sebagai file hanya melalui Gemini pada versi awal ini.
-- File teks diparsing lokal dan ditambahkan sebagai konteks prompt.
+Untuk build terbaru, buka [Actions #110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127), lalu unduh artifact **Tein-AI-v3.3.1-debug-run110**. Workflow juga memverifikasi tanda tangan APK sebelum mengunggah artifact.
 
-## Google Sign-In
-Masukkan **OAuth 2.0 Web application Client ID** dari Google Cloud Console pada Pengaturan. Tambahkan Android OAuth client untuk package `com.tein.ai` beserta SHA-1 sertifikat yang digunakan untuk build. Google account picker mengambil identitas akun; profil email/nama hanya ditampilkan lokal pada versi ini. Belum ada backend autentikasi, sinkronisasi cloud, atau penyimpanan sesi pengguna di server.
+## Keamanan, privasi, dan batasan
 
-## Batasan keamanan dan privasi
-API key dienkripsi di perangkat dengan Android Keystore. Riwayat chat disimpan lokal; data biner foto/PDF tidak dimasukkan ke SharedPreferences sehingga lampiran perlu dipilih ulang setelah aplikasi dimulai ulang. Jangan membagikan APK debug yang berisi akun pribadi; API key tidak dibundel ke APK.
+- API key dienkripsi menggunakan **AES-GCM** dengan key yang dikelola Android Keystore.
+- API key tidak ditanamkan ke source code atau APK.
+- Riwayat percakapan disimpan secara lokal; belum ada sinkronisasi percakapan lintas perangkat atau backend chat.
+- Isi pesan dan lampiran yang dikirim akan diproses oleh provider AI yang dipilih. Periksa kebijakan privasi provider tersebut.
+- Google Credential Manager digunakan untuk pemilih akun. Pada versi ini, nama/email akun hanya ditampilkan secara lokal; belum ada backend autentikasi atau sesi pengguna server.
+- Lampiran gambar/PDF biner tidak dijamin tersedia kembali setelah aplikasi dimulai ulang dan perlu dipilih ulang bila diperlukan.
+- Fitur model, kuota, harga, dan dukungan modalitas mengikuti perubahan masing-masing provider.
+
+## Struktur dokumentasi
+
+- `CHANGELOG.md` — ringkasan perubahan per versi.
+- `docs/AUTO_FALLBACK.md` — daftar slot, aturan failover, dan batasan biaya.
+- `docs/REPOSITORY_REVIEW.md` — sumber referensi yang ditinjau serta keputusan integrasinya.
