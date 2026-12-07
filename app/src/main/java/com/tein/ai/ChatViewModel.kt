@@ -27,6 +27,8 @@ data class ChatUiState(
     val mode: ResponseMode = ResponseMode.BALANCED,
     val pendingAttachments: List<ChatAttachment> = emptyList(),
     val isStreaming: Boolean = false,
+    val thinkingEnabled: Boolean = false,
+    val thinkingStatus: String = "",
     val error: String = "",
     val editingMessageId: String = "",
     val hasApiKey: Boolean = false,
@@ -184,6 +186,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun setMode(value: ResponseMode) {
         local.setMode(value)
         _state.value = _state.value.copy(mode = value)
+    }
+
+    fun setThinkingEnabled(enabled: Boolean) {
+        _state.value = _state.value.copy(thinkingEnabled = enabled, thinkingStatus = "")
     }
 
     fun setAutoFallbackEnabled(enabled: Boolean) {
@@ -367,6 +373,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = true,
+            thinkingStatus = if (current.thinkingEnabled) "Menganalisis konteks dan menyusun jawaban…" else "",
             fallbackNotice = "",
             error = ""
         )
@@ -382,7 +389,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             if (skill != null) append("\n\nSkill aktif: ").append(skill.name)
                 .append("\n").append(skill.instructions)
         }
-        val requestMode = requestState.mode
+        val requestMode = if (requestState.thinkingEnabled) ResponseMode.DEEP else ResponseMode.FAST
         val primaryProvider = requestState.provider
         val primaryModel = requestState.model
         val candidates = mutableListOf<Triple<AiProvider, String, String>>()
@@ -479,6 +486,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _state.value = _state.value.copy(
                         isStreaming = false,
+                        thinkingStatus = "",
                         fallbackNotice = if (completed && attempted.size > 1) "Jawaban dilanjutkan oleh ${attempted.last()}." else _state.value.fallbackNotice,
                         error = message
                     )
