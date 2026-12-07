@@ -221,7 +221,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
             mime.startsWith("text/") || name.substringAfterLast('.', "").lowercase() in
                 setOf("txt", "md", "markdown", "json", "csv", "xml", "html", "log", "kt", "java", "js", "py", "yaml", "yml") -> {
-                ChatAttachment(name, mime, textContent = String(bytes, Charsets.UTF_8).take(120_000))
+                ChatAttachment(name = name, mimeType = mime, textContent = String(bytes, Charsets.UTF_8).take(120_000))
             }
             else -> throw IllegalArgumentException("Format belum didukung. Gunakan gambar, PDF, atau file teks.")
         }
