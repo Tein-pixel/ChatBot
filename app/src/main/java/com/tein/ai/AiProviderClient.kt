@@ -79,7 +79,9 @@ class AiProviderClient {
                     // Groq documents per-token pricing; do not label them as free.
                     val supportedChatIds = setOf(
                         "openai/gpt-oss-120b",
-                        "openai/gpt-oss-20b"
+                        "openai/gpt-oss-20b",
+                        "qwen/qwen3.8-27b",
+                        "meta-llama/llama-3.3-70b-versatile"
                     )
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
