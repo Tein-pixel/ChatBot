@@ -128,6 +128,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = activeChatStreams.contains(chat.id),
+            fallbackNotice = "",
             error = ""
         )
     }
@@ -140,6 +141,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = activeChatStreams.contains(chat.id),
+            fallbackNotice = "",
             error = ""
         )
     }
@@ -171,7 +173,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setModel(value: String) {
         local.setModel(value)
-        _state.value = _state.value.copy(model = value.trim())
+        _state.value = _state.value.copy(model = value.trim(), fallbackNotice = "")
     }
 
     fun setMode(value: ResponseMode) {
