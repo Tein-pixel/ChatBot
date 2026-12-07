@@ -1159,7 +1159,7 @@ private fun SettingsPage(
                             "Riwayat dan data" -> Icons.Default.History
                             else -> Icons.Default.Campaign
                         }
-                        SettingsNavigationRow(icon, entry.first, entry.second) {
+                        SettingsNavigationRow(icon, entry.first, "") {
                             activeSection = entry.first
                         }
                         if (index != generalItems.lastIndex) HorizontalDivider(color = Hairline)
