@@ -35,7 +35,11 @@ data class ChatUiState(
     val systemPrompt: String = "",
     val webClientId: String = "",
     val googleName: String = "",
-    val googleEmail: String = ""
+    val googleEmail: String = "",
+    val availableModels: List<String> = emptyList(),
+    val availableModelsProvider: AiProvider? = null,
+    val isLoadingModels: Boolean = false,
+    val modelListError: String = ""
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,7 +67,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             systemPrompt = local.getSystemPrompt(),
             webClientId = local.getWebClientId(),
             googleName = local.getAccountName(),
-            googleEmail = local.getAccountEmail()
+            googleEmail = local.getAccountEmail(),
+            availableModels = provider.models,
+            availableModelsProvider = provider
         )
     }
 
@@ -124,7 +130,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val model = if (_state.value.provider == provider) _state.value.model else provider.defaultModel
         local.setModel(model)
         _state.value = _state.value.copy(
-            provider = provider, model = model, hasApiKey = secrets.has(provider), error = ""
+            provider = provider, model = model, hasApiKey = secrets.has(provider), error = "",
+            availableModels = provider.models, availableModelsProvider = provider, modelListError = ""
         )
     }
 
@@ -136,6 +143,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun setMode(value: ResponseMode) {
         local.setMode(value)
         _state.value = _state.value.copy(mode = value)
+    }
+
+    fun refreshModels(provider: AiProvider, enteredApiKey: String) {
+        val key = enteredApiKey.trim().ifBlank { secrets.read(provider).orEmpty() }
+        if (key.isBlank()) {
+            _state.value = _state.value.copy(modelListError = "Masukkan API Key ${provider.label} terlebih dahulu.")
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isLoadingModels = true, modelListError = "")
+            try {
+                val models = api.listModels(provider, key)
+                _state.value = _state.value.copy(
+                    availableModels = models.ifEmpty { provider.models },
+                    availableModelsProvider = provider,
+                    isLoadingModels = false,
+                    modelListError = if (models.isEmpty()) "Provider tidak mengembalikan daftar model; gunakan ID model manual." else ""
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    availableModels = provider.models,
+                    availableModelsProvider = provider,
+                    isLoadingModels = false,
+                    modelListError = e.message ?: "Daftar model gagal dimuat."
+                )
+            }
+        }
     }
 
     fun saveApiKey(value: String) {
