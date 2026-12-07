@@ -252,7 +252,8 @@ private fun ChatScreen(vm: ChatViewModel) {
                 onWebClient = vm::saveWebClientId,
                 onGoogleSignIn = { signInGoogle(it) },
                 onGoogleSignOut = vm::googleSignOut,
-                onClearHistory = vm::clearAllChats
+                onClearHistory = vm::clearAllChats,
+                onMode = vm::setMode
             )
             else -> Scaffold(
                 containerColor = Ink,
