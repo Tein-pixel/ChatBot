@@ -18,6 +18,62 @@ class AiProviderClient {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    suspend fun listModels(provider: AiProvider, apiKey: String): List<String> = withContext(Dispatchers.IO) {
+        require(apiKey.isNotBlank()) { "API Key belum diatur untuk ${provider.label}." }
+        val request = when (provider) {
+            AiProvider.GEMINI -> Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")
+                .header("x-goog-api-key", apiKey)
+                .get()
+                .build()
+            AiProvider.GROQ -> Request.Builder()
+                .url("https://api.groq.com/openai/v1/models")
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
+            AiProvider.OPENROUTER -> Request.Builder()
+                .url("https://openrouter.ai/api/v1/models?output_modalities=text")
+                .header("Authorization", "Bearer $apiKey")
+                .header("X-Title", "Tein AI")
+                .get()
+                .build()
+        }
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val detail = response.body?.string()?.take(500).orEmpty()
+                throw IOException("Gagal mengambil model ${provider.label} (HTTP ${response.code}). $detail")
+            }
+            val root = JSONObject(response.body?.string().orEmpty())
+            val models = when (provider) {
+                AiProvider.GEMINI -> {
+                    val items = root.optJSONArray("models") ?: JSONArray()
+                    buildList {
+                        for (i in 0 until items.length()) {
+                            val item = items.optJSONObject(i) ?: continue
+                            val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                            val supportsGenerate = (0 until methods.length()).any {
+                                methods.optString(it) == "generateContent"
+                            }
+                            val name = item.optString("name").removePrefix("models/")
+                            if (supportsGenerate && name.isNotBlank()) add(name)
+                        }
+                    }
+                }
+                AiProvider.GROQ, AiProvider.OPENROUTER -> {
+                    val items = root.optJSONArray("data") ?: JSONArray()
+                    buildList {
+                        for (i in 0 until items.length()) {
+                            val id = items.optJSONObject(i)?.optString("id").orEmpty()
+                            if (id.isNotBlank()) add(id)
+                        }
+                    }
+                }
+            }
+            models.distinct().sorted().take(150)
+        }
+    }
+
     suspend fun stream(
         provider: AiProvider, apiKey: String, model: String,
         messages: List<ChatMessage>, systemPrompt: String, mode: ResponseMode,
