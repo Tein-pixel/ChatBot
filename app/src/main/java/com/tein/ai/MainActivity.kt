@@ -86,10 +86,12 @@ class MainActivity : ComponentActivity() {
                 val vm: ChatViewModel = viewModel()
                 var showSplash by remember { mutableStateOf(true) }
                 LaunchedEffect(Unit) { delay(220); showSplash = false }
-                AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
-                    SplashScreen()
+                Box(Modifier.fillMaxSize()) {
+                    ChatScreen(vm)
+                    AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
+                        SplashScreen()
+                    }
                 }
-                if (!showSplash) ChatScreen(vm)
             }
         }
     }
@@ -287,7 +289,8 @@ private fun ChatScreen(vm: ChatViewModel) {
                 onPrompt = vm::saveSystemPrompt,
                 onRefreshModels = vm::refreshModels,
                 onAutoFallback = vm::setAutoFallbackEnabled,
-                onMoveFallback = vm::moveFallbackTarget
+                onMoveFallback = vm::moveFallbackTarget,
+                onSelectFallback = vm::selectFallbackTarget
             )
             settingsOpen -> SettingsPage(
                 state = state,
@@ -678,9 +681,7 @@ private fun MessageRow(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (message.content.isNotBlank()) {
-                        SelectionContainer {
-                            Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
-                        }
+                        Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
                     }
                     if (message.attachments.isNotEmpty()) {
                         Spacer(Modifier.height(7.dp))
@@ -1050,8 +1051,10 @@ private fun ManageApiPage(
     onPrompt: (String) -> Unit,
     onRefreshModels: (AiProvider, String) -> Unit,
     onAutoFallback: (Boolean) -> Unit,
-    onMoveFallback: (Int, Int) -> Unit
+    onMoveFallback: (Int, Int) -> Unit,
+    onSelectFallback: (Int, String) -> Unit
 ) {
+    var fallbackMenuIndex by remember { mutableStateOf(-1) }
     var provider by remember { mutableStateOf(state.provider) }
     var key by remember(state.provider) { mutableStateOf("") }
     var model by remember(state.provider, state.model) { mutableStateOf(state.model) }
@@ -1192,18 +1195,34 @@ private fun ManageApiPage(
                         ) {
                             Text("${index + 1}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(22.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(target.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Text(target.detail, color = SubText, fontSize = 9.sp, maxLines = 2, lineHeight = 12.sp)
-                                Text(
-                                    if (state.configuredProviders.contains(target.provider)) {
-                                        if (target.free) "API Key siap · gratis dengan rate limit" else "API Key siap · biaya/kuota mengikuti akun"
-                                    } else {
-                                        "API Key ${target.provider.label} belum disimpan"
-                                    },
-                                    color = if (state.configuredProviders.contains(target.provider)) Color(0xFF9DD6A7) else SubText,
-                                    fontSize = 9.sp
-                                )
+                            Box(Modifier.weight(1f)) {
+                                Column(Modifier.fillMaxWidth().clickable { fallbackMenuIndex = index }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(target.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                        Icon(Icons.Default.ExpandMore, "Pilih model cadangan", tint = SubText, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(target.detail, color = SubText, fontSize = 9.sp, maxLines = 2, lineHeight = 12.sp)
+                                    Text(
+                                        if (state.configuredProviders.contains(target.provider)) "API Key siap · free tier dapat memiliki rate limit"
+                                        else "API Key ${target.provider.label} belum disimpan",
+                                        color = if (state.configuredProviders.contains(target.provider)) Color(0xFF9DD6A7) else SubText,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = fallbackMenuIndex == index,
+                                    onDismissRequest = { fallbackMenuIndex = -1 },
+                                    containerColor = PanelRaised
+                                ) {
+                                    FallbackTarget.defaults.filter { option ->
+                                        option.id == id || state.fallbackOrder.withIndex().none { (slot, selected) -> slot != index && selected == option.id }
+                                    }.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.title, color = MainText, fontSize = 12.sp) },
+                                            onClick = { fallbackMenuIndex = -1; onSelectFallback(index, option.id) }
+                                        )
+                                    }
+                                }
                             }
                             IconButton(
                                 onClick = { onMoveFallback(index, index - 1) },
