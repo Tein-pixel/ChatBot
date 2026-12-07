@@ -20,7 +20,7 @@ class ProviderApiException(
 class AiProviderClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
@@ -158,9 +158,14 @@ class AiProviderClient {
                 if (!line.startsWith("data:")) continue
                 val payload = line.removePrefix("data:").trim()
                 if (payload.isBlank() || payload == "[DONE]") continue
-                val delta = try {
-                    if (provider == AiProvider.GEMINI) parseGeminiDelta(payload) else parseCompatibleDelta(payload)
-                } catch (_: Exception) { "" }
+                val eventJson = try { JSONObject(payload) } catch (_: Exception) { null }
+                val streamError = eventJson?.optJSONObject("error")
+                if (streamError != null) {
+                    val code = streamError.optInt("code", 502)
+                    val detail = streamError.optString("message", "Provider stream error")
+                    throw ProviderApiException(code, payload, detail)
+                }
+                val delta = if (provider == AiProvider.GEMINI) parseGeminiDelta(payload) else parseCompatibleDelta(payload)
                 if (delta.isNotEmpty()) { output.append(delta); onDelta(delta) }
             }
             if (output.isBlank()) throw IOException("Model tidak mengirim teks. Coba model lain atau cek pengaturan API.")
