@@ -6,7 +6,7 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 
 **Status:** versi aplikasi saat ini  
 **versionCode:** 14  
-**Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** GitHub Actions [#110](https://github.com/Tein-pixel/ChatBot/actions/runs/47815415127)
+**Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** GitHub Actions [#116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221)
 
 ### Ditambahkan
 - DeepSeek V4.1 Flash 1017 ke katalog OpenRouter menggunakan ID model berbayar `deepseek/deepseek-v4.1-flash-1017`. Model ini tetap dapat dipilih manual, tetapi tidak dimasukkan ke Auto Fallback gratis.
@@ -20,8 +20,10 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 - Auto Fallback menggunakan tepat 12 slot default yang dapat dikonfigurasi. Hanya rute Free Tier yang memenuhi aturan aplikasi yang digunakan sebagai rute cadangan.
 - Katalog OpenRouter memvalidasi rute gratis berdasarkan harga input/output nol serta dukungan input dan output teks; model berbayar yang dipilih secara eksplisit diberi perlakuan terpisah.
 - Katalog Groq memfilter endpoint non-chat seperti audio, transkripsi, embedding, ranking dan moderasi.
-- Composer mendukung teks multiline: Enter menambahkan baris baru dan panah mengirim pesan.
-- Tinggi composer bertambah mengikuti teks sampai batas maksimum; setelah itu teks dapat digulir di area input.
+- Composer disusun ulang menjadi dua area: editor multiline di bagian atas dan baris kontrol tetap di bagian bawah.
+- Tombol lampiran, Berpikir, informasi, dan panah kirim tetap sejajar di baris kontrol; posisinya tidak lagi dipengaruhi tinggi teks.
+- Editor bertambah tinggi dari satu baris hingga maksimum enam baris (144 dp), lalu menggulir isi secara internal agar bagian teks yang sedang diedit tetap terlihat.
+- Enter menambahkan baris baru dan tombol panah menjadi satu-satunya aksi kirim.
 - Pengiriman prompt mempertahankan indentasi dan baris baru agar struktur kode tidak diratakan.
 - Penyusunan frame awal chat diperbaiki agar tampilan di balik splash lebih siap saat splash menghilang.
 
@@ -29,10 +31,10 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 - Referensi ID model pada pemilih Auto Fallback dan dropdown slot.
 - Urutan dan jumlah slot default Auto Fallback agar konsisten dengan 12 slot.
 - Katalog model Groq/OpenRouter dan penanganan model chat yang tersedia.
-- Input panjang yang sebelumnya terlihat tenggelam akibat baris composer yang terkunci pada tinggi tetap.
+- Input panjang yang sebelumnya tenggelam/tidak sejajar karena editor dan tombol kontrol ditempatkan di satu baris yang sama.
 
 ### Catatan build
-Build #110 berhasil menyelesaikan penyiapan Java 17 dan Gradle 8.9, pemasangan Android SDK 35, kompilasi APK, verifikasi tanda tangan, dan unggah artifact. Keberhasilan pipeline tidak menggantikan pengujian langsung pada perangkat.
+Build #116 adalah workflow untuk refactor composer pada source saat ini. Hasil akhir kompilasi APK, verifikasi tanda tangan, dan unggah artifact dapat diperiksa langsung pada [GitHub Actions #116](https://github.com/Tein-pixel/ChatBot/actions/runs/47830551221). Keberhasilan pipeline tidak menggantikan pengujian langsung pada perangkat.
 
 ## [3.3.0] — 2026-12-07
 
@@ -95,6 +97,6 @@ Build #110 berhasil menyelesaikan penyiapan Java 17 dan Gradle 8.9, pemasangan A
 
 ## Catatan versi dan cakupan
 
-- Versi aplikasi pada source saat ini adalah **3.3.1** dengan **versionCode 14**. Build #110 tetap memakai versi aplikasi 3.3.1; nomor build tidak otomatis menaikkan `versionName`.
+- Versi aplikasi pada source saat ini adalah **3.3.1** dengan **versionCode 14**. Build #116 tetap memakai versi aplikasi 3.3.1; nomor build tidak otomatis menaikkan `versionName`.
 - Daftar model dan status Free Tier dapat berubah mengikuti API, harga, kuota, dan kebijakan provider.
 - Changelog merangkum perubahan yang terlihat pada source, dokumentasi, dan riwayat commit repository. Fitur yang pernah dibahas tetapi belum ada dalam source tidak dicatat sebagai fitur yang sudah dirilis.
