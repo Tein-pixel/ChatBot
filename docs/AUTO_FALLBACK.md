@@ -1,39 +1,65 @@
-# Auto Fallback · Tein AI 3.0.0
+# Auto Fallback — Tein AI 3.3.1
 
-Auto Fallback only uses model routes with a documented $0 API tier. It never switches automatically to paid Groq, OpenAI, or OpenRouter models. DeepSeek V4.1 Flash 1017 remains selectable in the OpenRouter model catalog under `deepseek/deepseek-v4.1-flash-1017`, but it is paid and is not an Auto Fallback route.
+Auto Fallback mencoba rute model cadangan yang sudah dikonfigurasi ketika request utama mengalami kegagalan yang memenuhi syarat. Fitur ini dibatasi pada rute yang ditandai sebagai Free Tier di aplikasi. Auto Fallback **tidak** otomatis beralih ke model Groq/OpenAI berbayar atau model OpenRouter berbayar.
 
-## Free-tier fallback order
+Model yang muncul di katalog atau slot fallback tidak menjamin model selalu tersedia, bebas kuota, atau dapat digunakan oleh setiap akun. Ketersediaan, limit, dan ketentuan dapat berubah di sisi provider.
 
-1. Gemini `gemini-3.8-flash` — latest standard free-tier Flash model.
-2. Gemini `gemini-3.6-flash` — previous-generation free-tier Flash model.
-3. OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` — long-context reasoning, planning and coding.
-4. OpenRouter `baidu/ernie-5.5-flash-preview:free` — fast coding/agent preview model.
-5. OpenRouter `nvidia/nemotron-3.5-super-vl:free` — multimodal text/image/document model.
-6. OpenRouter `nvidia/nemotron-3.5-lightning:free` — high-throughput chat model.
-7. OpenRouter `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` — multimodal lightweight route.
-8. OpenRouter `recursive/flint-v1.1:free` — coding-agent specialist.
-9. OpenRouter `google/gemma-4-26b-a4b-it:free` — general multimodal assistant.
-10. Gemini `gemini-3.5-flash`.
-11. Gemini `gemini-3.5-flash-lite`.
-12. Gemini `gemini-3-flash-preview`.
-13. OpenRouter `openrouter/free` — last free-model router.
+## 12 slot default
 
-The picker refreshes the provider's live model endpoint. Gemini choices are restricted to models documented with $0 Standard input/output and must also appear in the user's API model endpoint. OpenRouter choices require an ID ending in `:free`, zero input/output prices, text input/output support and a chat-compatible model type. Decision-only, tool-call-only, embedding, reranking, transcription, audio and image-generation endpoints are excluded.
+Urutan default yang digunakan source Tein AI saat ini:
 
-## Billing and free-tier limits
+1. Gemini `gemini-3.8-flash`
+2. Gemini `gemini-4-hydrogen`
+3. Gemini `gemini-3.6-flash`
+4. Gemini `gemini-3.5-flash-lite`
+5. OpenRouter `deepseek/deepseek-v4-flash:free`
+6. OpenRouter `deepseek/deepseek-r1:free`
+7. OpenRouter `qwen/qwen3.6-plus:free`
+8. OpenRouter `minimax/minimax-m2.5:free`
+9. OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free`
+10. OpenRouter `nvidia/nemotron-3.5-lightning:free`
+11. OpenRouter `openai/gpt-oss-120b:free`
+12. OpenRouter `openrouter/free`
 
-- Gemini Free Tier offers no-cost input/output on selected models, subject to Google's account-specific model availability and quota.
-- OpenRouter `:free` endpoints are $0 per token, but limited to 20 requests/minute and 50 requests/day on the free tier. Failed attempts also count toward the daily limit. Some no-cost models without the `:free` suffix can still require a funded balance, so Tein AI excludes them.
-- Groq GPT-OSS API models are billed per token and are not part of free Auto Fallback.
-- OpenAI API billing is separate from ChatGPT. A ChatGPT Free plan does not automatically include API credits; OpenAI models are excluded from free Auto Fallback.
-- Tein AI does not generate keys or bypass provider quotas. Only keys entered by the user are used.
+Pengguna dapat mengganti model pada slot dan mengatur urutan prioritasnya. Pilihan slot disimpan secara lokal. Setiap provider cadangan memerlukan API key yang valid dan sudah disimpan di aplikasi.
 
-## Failover behavior
+## Cara validasi rute
 
-Each configured free route is attempted at most once per message. The app can continue after rate limits, quota/authentication errors, unavailable models, transient server errors, network failures and context-size errors. A provider with a rejected key is skipped for the remaining attempts.
+- **Gemini:** pilihan dibatasi pada model yang didukung aplikasi dan tersedia pada endpoint daftar model untuk API key pengguna.
+- **OpenRouter:** rute gratis harus ber-ID `:free`, memiliki harga input dan output nol menurut metadata katalog, serta mendukung input dan output teks. Endpoint non-chat seperti embedding, reranking, transkripsi, audio, moderasi, dan image-generation dikecualikan.
+- **Groq dan OpenAI:** dapat digunakan sebagai provider utama sesuai konfigurasi dan billing provider, tetapi bukan rute Auto Fallback gratis.
 
-When a model stops after partial output, the app retains the received text and passes the original conversation plus a continuation instruction to the next model. The app cannot guarantee model uptime, response speed, quality or provider quotas.
+DeepSeek V4.1 Flash 1017 dapat dipilih sebagai model OpenRouter melalui ID `deepseek/deepseek-v4.1-flash-1017`. ID ini merupakan rute berbayar pada katalog yang didukung aplikasi dan **tidak** termasuk 12 slot fallback gratis.
 
-## Privacy
+## Kondisi failover
 
-API keys are encrypted on the device with Android Keystore. Messages and attachments are sent to the selected AI provider for processing.
+Aplikasi dapat mencoba rute berikutnya pada kondisi seperti:
+- Rate limit atau kuota provider (misalnya HTTP 429).
+- Model/endpoint tidak tersedia.
+- Gangguan sementara server provider.
+- Kegagalan jaringan atau koneksi timeout.
+- Error ukuran konteks atau request yang dikenali sebagai masalah batas input.
+
+Error autentikasi/billing tertentu dapat menyebabkan provider yang sama dilewati untuk sisa percobaan dalam pesan tersebut. Tidak semua error otomatis memicu fallback.
+
+## Melanjutkan jawaban parsial
+
+Jika model utama sudah mengirim sebagian teks sebelum gagal:
+1. Teks yang sudah diterima tetap disimpan pada percakapan.
+2. Tein AI mengirim konteks percakapan beserta bagian jawaban yang sudah diterima ke model cadangan.
+3. Model cadangan diminta melanjutkan dari bagian terakhir tanpa mengulang bagian yang sudah selesai.
+
+Model cadangan dapat menghasilkan gaya, format, atau kualitas yang berbeda. Aplikasi tidak dapat menjamin kesinambungan sempurna, ketersediaan provider, kecepatan, atau hasil akhir.
+
+## Biaya, kuota, dan kredensial
+
+- Kuota Free Tier Gemini bergantung pada model, akun, wilayah, dan kebijakan Google.
+- Rute OpenRouter `:free` dibatasi kebijakan dan kuota OpenRouter yang dapat berubah.
+- API Groq dan OpenAI dapat menimbulkan biaya sesuai pemakaian dan pengaturan akun.
+- DeepSeek V4.1 Flash 1017 yang dipilih melalui ID berbayar tetap menjadi tanggung jawab pengguna dan tidak digunakan Auto Fallback.
+- Tein AI tidak membuat API key, menyediakan kredit, melewati rate limit, atau menjamin layanan gratis.
+- Gunakan API key milik sendiri dan simpan melalui halaman Kelola API & Model. Jangan memasukkan key ke source code atau repository.
+
+## Privasi
+
+API key dienkripsi di perangkat menggunakan Android Keystore. Pesan dan lampiran yang diperlukan dikirim ke provider AI yang sedang digunakan untuk diproses. Riwayat percakapan Tein AI disimpan lokal di perangkat dan tidak disinkronkan ke server Tein AI.
