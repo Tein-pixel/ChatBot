@@ -1215,7 +1215,7 @@ private fun ManageApiPage(
                                     containerColor = PanelRaised
                                 ) {
                                     FallbackTarget.defaults.filter { option ->
-                                        option.id == id || state.fallbackOrder.withIndex().none { (slot, selected) -> slot != index && selected == option.id }
+                                        option.id == target.id || state.fallbackOrder.withIndex().none { (slot, selected) -> slot != index && selected == option.id }
                                     }.forEach { option ->
                                         DropdownMenuItem(
                                             text = { Text(option.title, color = MainText, fontSize = 12.sp) },
