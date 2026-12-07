@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.3.3] — 2026-12-08
+
+**Status:** reliability update  
+**versionCode:** 16  
+**Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
+
+### Diperbaiki
+- Request kini memakai mode respons yang dipilih pengguna. Tombol Berpikir menjadi override ke mode DEEP; pilihan Cepat/Berpikir/Berpikir lebih keras tidak lagi tertimpa menjadi FAST secara default.
+- Draft composer hanya dikosongkan setelah `ChatViewModel.sendMessage` menerima pesan. Validasi API key, input kosong, atau status streaming yang menolak pengiriman tidak menghapus draft.
+- Riwayat dan ekspor tidak lagi memotong otomatis percakapan menjadi 40 item. Validasi impor juga tidak lagi membatasi jumlah item secara terpisah; batas ukuran berkas backup 24 MB tetap berlaku.
+- Stream Gemini memeriksa `finishReason`; Groq/OpenRouter memeriksa `finish_reason` dan marker `[DONE]`; OpenAI tetap wajib menerima `response.completed`. Respons yang berhenti karena batas token atau stream terputus ditandai belum lengkap.
+- Payload SSE JSON yang tidak valid sekarang menghasilkan error eksplisit, bukan dilewati diam-diam.
+- Workflow mengunduh source berdasarkan `GITHUB_SHA` agar APK dibangun dari commit pemicu yang tepat, lalu menjalankan unit test sebelum assemble APK.
+
+### Pengujian
+- Ditambahkan unit test untuk pemetaan mode request dan klasifikasi alasan akhir stream.
+- Build pipeline menjalankan `testDebugUnitTest` sebelum `assembleDebug`.
+
+### Batasan yang tetap ada
+- Riwayat masih menggunakan satu JSON di SharedPreferences. Penghapusan batas 40 mencegah hilangnya chat secara diam-diam, tetapi koleksi yang sangat besar dapat memperlambat parsing/penyimpanan; migrasi Room tetap menjadi pekerjaan terpisah.
+- Batas import backup masih 24 MB.
+- Jika provider menghentikan respons karena batas token, Tein AI menandai jawaban parsial. Auto Fallback dapat mencoba rute lain bila aktif; tanpa fallback, pengguna tetap perlu melanjutkan secara manual.
+
 ## [3.3.2] — 2026-12-07
 
 **Status:** versi aplikasi saat ini  
@@ -119,6 +142,6 @@ Workflow Android APK berjalan otomatis pada setiap push ke `main`. Periksa run t
 
 ## Catatan versi dan cakupan
 
-- Versi aplikasi pada source saat ini adalah **3.3.1** dengan **versionCode 14**. Build terbaru tetap memakai versi aplikasi 3.3.1; nomor build tidak otomatis menaikkan `versionName`.
+- Versi aplikasi pada source saat ini adalah **3.3.3** dengan **versionCode 16**. Nomor build GitHub Actions tidak otomatis menaikkan `versionName`.
 - Daftar model dan status Free Tier dapat berubah mengikuti API, harga, kuota, dan kebijakan provider.
 - Changelog merangkum perubahan yang terlihat pada source, dokumentasi, dan riwayat commit repository. Fitur yang pernah dibahas tetapi belum ada dalam source tidak dicatat sebagai fitur yang sudah dirilis.

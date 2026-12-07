@@ -148,3 +148,7 @@ data class PromptSkill(
     val name: String,
     val instructions: String
 )
+
+
+internal fun effectiveRequestMode(selectedMode: ResponseMode, thinkingEnabled: Boolean): ResponseMode =
+    if (thinkingEnabled) ResponseMode.DEEP else selectedMode

@@ -24,9 +24,11 @@ jobs:
       - name: Download source archive
         run: |
           mkdir -p /tmp/tein-ai-source
-          curl --fail --location --retry 3 "https://codeload.github.com/Tein-pixel/ChatBot/zip/refs/heads/main" -o /tmp/tein-ai-source.zip
+          curl --fail --location --retry 3 "https://codeload.github.com/Tein-pixel/ChatBot/zip/$GITHUB_SHA" -o /tmp/tein-ai-source.zip
           unzip -q /tmp/tein-ai-source.zip -d /tmp/tein-ai-source
-          cp -a /tmp/tein-ai-source/ChatBot-main/. "$GITHUB_WORKSPACE/"
+          SOURCE_DIR="$(find /tmp/tein-ai-source -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$SOURCE_DIR"
+          cp -a "$SOURCE_DIR/." "$GITHUB_WORKSPACE/"
 
       - name: Read app version
         id: app-version
@@ -74,8 +76,8 @@ jobs:
           gradle --version
           "$SDKMANAGER" --list_installed
 
-      - name: Build APK
-        run: gradle --no-daemon --stacktrace clean assembleDebug
+      - name: Run unit tests and build APK
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
 
       - name: Verify APK signature and print certificate fingerprints
         run: |

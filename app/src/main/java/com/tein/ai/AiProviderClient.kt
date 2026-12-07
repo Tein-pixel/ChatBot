@@ -204,14 +204,19 @@ class AiProviderClient {
             val source = response.body?.source() ?: throw IOException("Respons kosong dari provider.")
             val output = StringBuilder()
             var openAiCompleted = false
+            var geminiCompleted = false
+            var compatibleDone = false
             while (!source.exhausted()) {
                 val line = source.readUtf8Line() ?: continue
                 if (!line.startsWith("data:")) continue
                 val payload = line.removePrefix("data:").trim()
-                if (payload.isBlank() || payload == "[DONE]") continue
-                val eventJson = try { JSONObject(payload) } catch (_: Exception) { null }
-                val streamError = eventJson?.optJSONObject("error")
-                    ?: eventJson?.optJSONObject("response")?.optJSONObject("error")
+                if (payload.isBlank()) continue
+                if (payload == "[DONE]") { compatibleDone = true; continue }
+                val eventJson = try { JSONObject(payload) } catch (e: Exception) {
+                    throw IOException("Paket data streaming ${provider.label} tidak valid; respons tidak dianggap selesai.", e)
+                }
+                val streamError = eventJson.optJSONObject("error")
+                    ?: eventJson.optJSONObject("response")?.optJSONObject("error")
                 if (streamError != null) {
                     val codeText = streamError.optString("code")
                     val status = streamError.optInt("code", when {
@@ -220,15 +225,41 @@ class AiProviderClient {
                         codeText.contains("api_key", true) || codeText.contains("auth", true) -> 401
                         else -> 502
                     })
-                    val detail = streamError.optString("message", "Provider stream error")
-                    throw ProviderApiException(status, payload, detail)
+                    throw ProviderApiException(status, payload, streamError.optString("message", "Provider stream error"))
                 }
-                if (provider == AiProvider.OPENAI && eventJson != null) {
-                    when (eventJson.optString("type")) {
+                when (provider) {
+                    AiProvider.GEMINI -> {
+                        val reason = eventJson.optJSONArray("candidates")
+                            ?.optJSONObject(0)?.optString("finishReason").orEmpty()
+                        if (reason.isNotBlank() && !reason.endsWith("UNSPECIFIED", ignoreCase = true)) {
+                            val decision = StreamFinishReason.gemini(reason)
+                            if (!decision.completed) throw ProviderApiException(
+                                decision.statusCode, payload,
+                                decision.message.ifBlank { "Stream Gemini berakhir sebelum selesai." }
+                            )
+                            geminiCompleted = true
+                        }
+                    }
+                    AiProvider.GROQ, AiProvider.OPENROUTER -> {
+                        val choice = eventJson.optJSONArray("choices")?.optJSONObject(0)
+                        val reasonValue = choice?.opt("finish_reason")
+                        val reason = if (reasonValue == null || reasonValue == JSONObject.NULL) "" else reasonValue.toString()
+                        if (reason.isNotBlank()) {
+                            val decision = StreamFinishReason.compatible(reason)
+                            if (decision.message.isNotBlank()) throw ProviderApiException(
+                                decision.statusCode, payload, decision.message
+                            )
+                        }
+                    }
+                    AiProvider.OPENAI -> when (eventJson.optString("type")) {
                         "response.completed" -> openAiCompleted = true
-                        "response.incomplete" -> throw ProviderApiException(
-                            408, payload, "Respons OpenAI terhenti sebelum selesai; mencoba model cadangan."
-                        )
+                        "response.incomplete" -> {
+                            val reason = eventJson.optJSONObject("response")
+                                ?.optJSONObject("incomplete_details")?.optString("reason").orEmpty()
+                            throw ProviderApiException(408, payload,
+                                if (reason.isNotBlank()) "Respons OpenAI belum lengkap: $reason."
+                                else "Respons OpenAI terhenti sebelum selesai; mencoba model cadangan.")
+                        }
                         "response.failed" -> {
                             val detail = eventJson.optJSONObject("response")?.optJSONObject("error")
                             val codeText = detail?.optString("code").orEmpty()
@@ -238,10 +269,8 @@ class AiProviderClient {
                                 codeText.contains("api_key", true) || codeText.contains("auth", true) -> 401
                                 else -> 502
                             }
-                            throw ProviderApiException(
-                                status, payload,
-                                detail?.optString("message") ?: "OpenAI menghentikan respons sebelum selesai."
-                            )
+                            throw ProviderApiException(status, payload,
+                                detail?.optString("message") ?: "OpenAI menghentikan respons sebelum selesai.")
                         }
                     }
                 }
@@ -252,8 +281,13 @@ class AiProviderClient {
                 }
                 if (delta.isNotEmpty()) { output.append(delta); onDelta(delta) }
             }
-            if (provider == AiProvider.OPENAI && !openAiCompleted) {
-                throw ProviderApiException(502, "", "Koneksi OpenAI terputus sebelum respons selesai.")
+            when (provider) {
+                AiProvider.OPENAI -> if (!openAiCompleted) throw ProviderApiException(
+                    408, "", "Koneksi OpenAI terputus sebelum respons selesai.")
+                AiProvider.GEMINI -> if (!geminiCompleted) throw ProviderApiException(
+                    408, "", "Stream Gemini terputus sebelum mengirim penanda penyelesaian.")
+                AiProvider.GROQ, AiProvider.OPENROUTER -> if (!compatibleDone) throw ProviderApiException(
+                    408, "", "Stream ${provider.label} terputus sebelum penanda [DONE].")
             }
             if (output.isBlank()) throw IOException("Model tidak mengirim teks. Coba model lain atau cek pengaturan API.")
             output.toString()

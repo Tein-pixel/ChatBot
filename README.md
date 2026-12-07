@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi: 3.3.2** · **versionCode: 15** · **Build kode aplikasi terbaru: branch `main`** · **7 Desember 2026**
+**Versi aplikasi: 3.3.3** · **versionCode: 16** · **Build kode aplikasi terbaru: branch `main`** · **7 Desember 2026**
 
 Tein AI adalah aplikasi chatbot Android native yang dibuat dengan Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, pemilih model, Auto Fallback, riwayat lokal, lampiran, tampilan Markdown dan kode, serta mode respons bertingkat.
 
@@ -75,7 +75,7 @@ Daftar 12 slot dan aturan failover tercantum di [docs/AUTO_FALLBACK.md](docs/AUT
 ### Riwayat dan backup
 
 - Riwayat chat tersimpan di perangkat.
-- Backup mengekspor hingga 40 percakapan ke JSON dan dapat diimpor untuk digabung dengan riwayat lokal.
+- Backup mengekspor seluruh percakapan lokal ke JSON dan dapat diimpor untuk digabung dengan riwayat lokal. Impor dibatasi ukuran berkas 24 MB; penyimpanan riwayat masih berbasis SharedPreferences JSON dan perlu migrasi Room untuk skala sangat besar.
 - API key tidak disertakan dalam backup.
 - Data biner gambar/PDF tidak dimasukkan ke backup; nama lampiran dan teks yang tersimpan dapat ikut diekspor.
 - Konteks yang dikirim ke provider dibatasi hingga 16 pesan terbaru dan sekitar 48.000 karakter. Pesan terbaru tetap dipertahankan; batas konteks ini tidak menghapus transkrip penuh yang disimpan secara lokal.
@@ -89,6 +89,14 @@ Daftar 12 slot dan aturan failover tercantum di [docs/AUTO_FALLBACK.md](docs/AUT
 5. Untuk memakai Auto Fallback, aktifkan fiturnya, susun 12 slot yang diinginkan, dan pastikan API key provider cadangan sudah tersimpan.
 
 Kunci API tidak dibuat oleh aplikasi. Jangan membagikan API key atau memasukkannya ke commit repository.
+
+## Reliability dan pengujian
+
+- Mode request mengikuti mode yang dipilih (Cepat/Berpikir/Berpikir lebih keras); tombol Berpikir menjadi override ke mode mendalam.
+- Draft composer hanya dibersihkan setelah ViewModel menerima pengiriman. Validasi API key yang gagal tidak menghapus teks.
+- Riwayat tidak lagi dipotong otomatis menjadi 40 percakapan; backup juga mengekspor semua percakapan. Penyimpanan masih memakai satu dokumen JSON di SharedPreferences, sehingga migrasi Room tetap direkomendasikan sebelum riwayat menjadi sangat besar.
+- Stream Gemini, Groq, dan OpenRouter memvalidasi penanda penyelesaian serta alasan berhenti. `MAX_TOKENS`/`length` dan koneksi yang berakhir tanpa penanda final ditandai sebagai respons belum lengkap; stream JSON yang rusak tidak dilewati diam-diam.
+- Unit test memeriksa pemetaan mode respons dan klasifikasi alasan akhir stream. GitHub Actions menjalankan unit test sebelum merakit APK.
 
 ## Build APK
 
@@ -113,7 +121,7 @@ APK debug dihasilkan di:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Buka [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions), pilih run **Android APK** terbaru yang berstatus berhasil, lalu unduh artifact `Tein-AI-v3.3.2-debug-run<NOMOR_BUILD>`. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
+Buka [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions), pilih run **Android APK** terbaru yang berstatus berhasil, lalu unduh artifact `Tein-AI-v3.3.3-debug-run<NOMOR_BUILD>`. Workflow memverifikasi tanda tangan APK sebelum mengunggah artifact.
 
 ## Keamanan, privasi, dan batasan
 

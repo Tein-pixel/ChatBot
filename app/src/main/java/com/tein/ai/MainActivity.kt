@@ -323,10 +323,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         onDraft = ::updateDraft,
                         state = state,
                         onSend = {
-                            val canAttempt = state.hasApiKey ||
-                                (state.autoFallbackEnabled && state.configuredProviders.isNotEmpty())
-                            vm.sendMessage(draft)
-                            if (canAttempt) updateDraft("")
+                            if (vm.sendMessage(draft)) updateDraft("")
                         },
                         onCamera = ::launchCamera,
                         onPhoto = { photoPicker.launch("image/*") },
@@ -385,7 +382,8 @@ private fun ChatScreen(vm: ChatViewModel) {
                                 MessageRow(
                                     message = message,
                                     streaming = state.isStreaming && message == state.messages.lastOrNull(),
-                                    thinkingActive = state.thinkingEnabled && state.isStreaming && message == state.messages.lastOrNull(),
+                                    thinkingActive = (state.thinkingEnabled || state.mode == ResponseMode.DEEP) &&
+                                        state.isStreaming && message == state.messages.lastOrNull(),
                                     onCopy = { clipboard.setText(AnnotatedString(message.content)) },
                                     onEdit = {
                                         updateDraft(message.content)

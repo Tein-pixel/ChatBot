@@ -197,7 +197,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMode(value: ResponseMode) {
         local.setMode(value)
-        _state.value = _state.value.copy(mode = value)
+        // An explicit menu selection takes precedence over the temporary Thinking override.
+        _state.value = _state.value.copy(mode = value, thinkingEnabled = false, thinkingStatus = "")
     }
 
     fun setThinkingEnabled(enabled: Boolean) {
@@ -392,11 +393,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(editingMessageId = "", pendingAttachments = emptyList())
     }
 
-    fun sendMessage(rawText: String) {
+    fun sendMessage(rawText: String): Boolean {
         // Preserve leading indentation and internal/trailing line breaks in prompts and code.
         val text = rawText.trimEnd()
         val current = _state.value
-        if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return
+        if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return false
 
         val primaryKey = secrets.read(current.provider).orEmpty()
         val fallbackTargets = if (current.autoFallbackEnabled) {
@@ -414,9 +415,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         if (primaryKey.isBlank() && fallbackTargets.isEmpty()) {
             _state.value = current.copy(error = "Masukkan API Key ${current.provider.label} atau simpan API Key provider cadangan untuk Auto Fallback.")
-            return
+            return false
         }
 
+        val requestMode = effectiveRequestMode(current.mode, current.thinkingEnabled)
         val messages = current.messages.toMutableList()
         val editIndex = messages.indexOfFirst { it.id == current.editingMessageId && it.role == "user" }
         val userMessage = ChatMessage(
@@ -436,7 +438,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = true,
-            thinkingStatus = if (current.thinkingEnabled) "Menganalisis konteks dan menyusun jawaban…" else "",
+            thinkingStatus = if (requestMode != ResponseMode.FAST) "Menganalisis konteks dan menyusun jawaban…" else "",
             fallbackNotice = "",
             error = ""
         )
@@ -452,7 +454,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             if (skill != null) append("\n\nSkill aktif: ").append(skill.name)
                 .append("\n").append(skill.instructions)
         }
-        val requestMode = if (requestState.thinkingEnabled) ResponseMode.DEEP else ResponseMode.FAST
         val primaryProvider = requestState.provider
         val primaryModel = requestState.model
         val candidates = mutableListOf<Triple<AiProvider, String, String>>()
@@ -562,6 +563,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 activeChatStreams.remove(targetChatId)
             }
         }
+        return true
     }
 
     private fun isFallbackEligible(error: Exception): Boolean {

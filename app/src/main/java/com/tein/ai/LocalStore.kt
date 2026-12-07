@@ -109,7 +109,7 @@ class LocalStore(context: Context) {
 
     fun exportChatsJson(chats: List<ChatSession> = getChats()): String {
         val array = JSONArray()
-        chats.sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
+        chats.sortedByDescending { it.updatedAt }.forEach { array.put(it.toJson()) }
         return JSONObject()
             .put("format", "tein-ai-chat-backup")
             .put("version", 1)
@@ -128,7 +128,7 @@ class LocalStore(context: Context) {
         }
         val array = root.optJSONArray("chats")
             ?: throw IllegalArgumentException("Backup tidak berisi daftar percakapan.")
-        require(array.length() in 1..100) { "Backup harus berisi 1–100 percakapan." }
+        require(array.length() >= 1) { "Backup tidak berisi percakapan." }
 
         val imported = buildList {
             for (i in 0 until array.length()) {
@@ -166,7 +166,7 @@ class LocalStore(context: Context) {
 
     private fun persistChats(chats: List<ChatSession>) {
         val array = JSONArray()
-        chats.sortedByDescending { it.updatedAt }.take(40).forEach { array.put(it.toJson()) }
+        chats.sortedByDescending { it.updatedAt }.forEach { array.put(it.toJson()) }
         prefs.edit().putString("chat_history", array.toString()).apply()
     }
 
