@@ -46,6 +46,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val local = LocalStore(application)
     private val secrets = SecureKeyStore(application)
     private val api = AiProviderClient()
+    private val activeChatStreams = mutableSetOf<String>()
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -58,7 +59,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             currentChatId = current?.id.orEmpty(),
             messages = current?.messages.orEmpty(),
             provider = provider,
-            model = local.getModel().ifBlank { provider.defaultModel },
+            model = resolveSavedModel(provider),
             mode = local.getMode(),
             hasApiKey = secrets.has(provider),
             skills = local.getSkills(),
@@ -70,6 +71,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             availableModels = provider.models,
             availableModelsProvider = provider
         )
+    }
+
+    private fun resolveSavedModel(provider: AiProvider): String {
+        val saved = local.getModel().trim()
+        val obsoleteIds = setOf(
+            "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash",
+            "llama-3.3-70b-versatile", "openrouter/auto",
+            "openai/gpt-4o-mini", "google/gemini-2.5-flash"
+        )
+        val resolved = if (saved.isBlank() || saved in obsoleteIds) provider.defaultModel else saved
+        if (resolved != saved) local.setModel(resolved)
+        return resolved
     }
 
     private fun currentSession(): ChatSession =
@@ -105,7 +118,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             messages = emptyList(),
             pendingAttachments = emptyList(),
             editingMessageId = "",
-            isStreaming = false,
+            isStreaming = activeChatStreams.contains(chat.id),
             error = ""
         )
     }
@@ -117,7 +130,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             messages = chat.messages,
             pendingAttachments = emptyList(),
             editingMessageId = "",
-            isStreaming = false,
+            isStreaming = activeChatStreams.contains(chat.id),
             error = ""
         )
     }
@@ -130,7 +143,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(
             chats = remaining,
             currentChatId = if (wasCurrent) next?.id.orEmpty() else _state.value.currentChatId,
-            messages = if (wasCurrent) next?.messages.orEmpty() else _state.value.messages
+            messages = if (wasCurrent) next?.messages.orEmpty() else _state.value.messages,
+            isStreaming = if (wasCurrent) next?.let { activeChatStreams.contains(it.id) } ?: false else _state.value.isStreaming
         )
     }
 
@@ -305,6 +319,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // Freeze request data. Navigating to another conversation must not alter this stream.
         val requestState = _state.value
         val targetChatId = requestState.currentChatId
+        activeChatStreams.add(targetChatId)
         val requestMessages = messages.dropLast(1)
         val requestProvider = requestState.provider
         val requestModel = requestState.model
@@ -342,6 +357,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (assistantIndex >= 0) finalMessages[assistantIndex] =
                     finalMessages[assistantIndex].copy(content = answer)
                 updateChatMessages(targetChatId, finalMessages)
+                activeChatStreams.remove(targetChatId)
                 if (_state.value.currentChatId == targetChatId) {
                     _state.value = _state.value.copy(isStreaming = false, error = "")
                 }
@@ -352,6 +368,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     finalMessages.removeAt(assistantIndex)
                 }
                 updateChatMessages(targetChatId, finalMessages)
+                activeChatStreams.remove(targetChatId)
                 if (_state.value.currentChatId == targetChatId) {
                     _state.value = _state.value.copy(
                         isStreaming = false,
