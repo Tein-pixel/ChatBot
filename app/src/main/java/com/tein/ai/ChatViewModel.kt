@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class ChatUiState(
     val chats: List<ChatSession> = emptyList(),
@@ -53,8 +54,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val local = LocalStore(application)
     private val secrets = SecureKeyStore(application)
     private val api = AiProviderClient()
-    private val activeChatStreams = mutableSetOf<String>()
-    private val invalidatedChatStreams = mutableSetOf<String>()
+    // Stream callbacks run on Dispatchers.IO while UI actions run on Main.
+    private val activeChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val invalidatedChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -62,12 +64,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // Keep persisted conversations in history, but always start a fresh,
         // empty composer when the app/process is opened again.
         val saved = local.getChats()
-        val savedProvider = local.getProvider()
-        val provider = if (savedProvider.freeFallbackAllowed) savedProvider else AiProvider.GEMINI
-        if (provider != savedProvider) {
-            local.setProvider(provider)
-            local.setModel(provider.defaultModel)
-        }
+        // Free-tier eligibility controls fallback routing, not the user's selected primary provider.
+        val provider = local.getProvider()
         return ChatUiState(
             chats = saved,
             currentChatId = "",
@@ -92,14 +90,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun resolveSavedModel(provider: AiProvider): String {
         val saved = local.getModel().trim()
-        val obsoleteIds = setOf(
-            "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash",
-            "gemini-3.8-flash", "gemini-3.7-flash",
-            "llama-3.3-70b-versatile", "openrouter/auto",
-            "openai/gpt-4o-mini", "google/gemini-2.5-flash"
-        )
+        // Preserve provider model IDs even when they are not in the built-in display list:
+        // the live catalog and manual model entry can legitimately expose newer/custom IDs.
         val resolved = when {
-            saved.isBlank() || saved in obsoleteIds -> provider.defaultModel
+            saved.isBlank() -> provider.defaultModel
             provider == AiProvider.OPENROUTER &&
                 saved == "deepseek/deepseek-v4.1-flash-1017:free" -> "openrouter/free"
             else -> saved
@@ -322,10 +316,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
         }
-        val bytes = resolver.openInputStream(uri)?.use {
-            val data = it.readBytes()
-            require(data.size <= 12 * 1024 * 1024) { "Ukuran file maksimal 12 MB." }
-            data
+        // Enforce the size limit while reading. readBytes() first would allocate the
+        // entire untrusted file before checking its size and could exhaust device memory.
+        val maxBytes = if (mime == "application/pdf") 8 * 1024 * 1024 else 12 * 1024 * 1024
+        val limitMessage = if (mime == "application/pdf") "PDF maksimal 8 MB." else "Ukuran file maksimal 12 MB."
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { limitMessage }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
         } ?: throw IllegalArgumentException("File tidak dapat dibuka.")
 
         return when {
