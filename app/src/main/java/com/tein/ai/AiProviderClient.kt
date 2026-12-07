@@ -47,59 +47,66 @@ class AiProviderClient {
             val root = JSONObject(response.body?.string().orEmpty())
             val models = when (provider) {
                 AiProvider.GEMINI -> {
+                    val freeTierIds = setOf("gemini-3.8-flash", "gemini-3.7-flash")
                     val items = root.optJSONArray("models") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
                             val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
-                            val supportsGenerate = (0 until methods.length()).any {
+                            val canGenerate = (0 until methods.length()).any {
                                 methods.optString(it) == "generateContent"
                             }
-                            val name = item.optString("name").removePrefix("models/")
-                            // Gemini's currently documented standard free-tier chat model.
-                            if (supportsGenerate && name == "gemini-3.8-flash") add(name)
+                            val id = item.optString("name").removePrefix("models/")
+                            if (canGenerate && id in freeTierIds) add(id)
                         }
                     }
                 }
                 AiProvider.GROQ -> {
+                    // Groq Free Plan currently documents these three chat models.
+                    // Do not expose every active / paid API model as "free".
+                    val freeChatIds = setOf(
+                        "openai/gpt-oss-120b",
+                        "openai/gpt-oss-20b",
+                        "qwen/qwen3.8-27b"
+                    )
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
                             val id = item.optString("id")
                             val active = !item.has("active") || item.optBoolean("active", true)
-                            val chatModel = !id.contains("whisper", ignoreCase = true) &&
-                                !id.contains("orpheus", ignoreCase = true) &&
-                                !id.contains("guard", ignoreCase = true)
-                            if (id.isNotBlank() && active && chatModel) add(id)
+                            if (active && id in freeChatIds) add(id)
                         }
                     }
                 }
                 AiProvider.OPENROUTER -> {
                     val items = root.optJSONArray("data") ?: JSONArray()
                     buildList {
-                        // Free variants are explicitly suffixed with :free.
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
                             val id = item.optString("id")
                             val pricing = item.optJSONObject("pricing") ?: JSONObject()
-                            val promptPrice = pricing.optString("prompt")
-                            val completionPrice = pricing.optString("completion")
+                            val architecture = item.optJSONObject("architecture") ?: JSONObject()
+                            val input = architecture.optJSONArray("input_modalities") ?: JSONArray()
+                            val output = architecture.optJSONArray("output_modalities") ?: JSONArray()
+                            val acceptsText = (0 until input.length()).any { input.optString(it) == "text" }
+                            val returnsText = (0 until output.length()).any { output.optString(it) == "text" }
+                            val zeroPriced = pricing.optString("prompt") == "0" &&
+                                pricing.optString("completion") == "0"
                             val freeVariant = id.endsWith(":free")
-                            val zeroPriced = promptPrice == "0" && completionPrice == "0"
-                            if (id.isNotBlank() && freeVariant && zeroPriced) add(id)
+                            val nonChat = listOf("embed", "rerank", "decider", "toolcall", "transcribe", "tts", "audio")
+                                .any { id.contains(it, ignoreCase = true) }
+                            if (id.isNotBlank() && freeVariant && zeroPriced &&
+                                acceptsText && returnsText && !nonChat) add(id)
                         }
-                        // This router automatically chooses a compatible free chat model.
                         add("openrouter/free")
                     }
                 }
             }
             when (provider) {
-                AiProvider.OPENROUTER -> {
-                    val router = listOf("openrouter/free")
-                    router + models.filterNot { it == "openrouter/free" }.distinct().sorted()
-                }
-                else -> models.distinct().sorted().take(150)
+                AiProvider.OPENROUTER -> listOf("openrouter/free") +
+                    models.filterNot { it == "openrouter/free" }.distinct().sorted()
+                else -> models.distinct().sorted()
             }
         }
     }
