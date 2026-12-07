@@ -53,11 +53,11 @@ data class FallbackTarget(
     companion object {
         // Ordered for quick recovery first; OpenRouter's free router is the final safety net.
         val defaults = listOf(
-            FallbackTarget(AiProvider.GROQ, "openai/gpt-oss-20b", "Groq · GPT-OSS 20B", "Prioritas cepat · penggunaan mengikuti kuota/billing akun Groq", false),
-            FallbackTarget(AiProvider.GROQ, "openai/gpt-oss-120b", "Groq · GPT-OSS 120B", "Kualitas lebih tinggi · penggunaan mengikuti kuota/billing akun Groq", false),
-            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3.5-lightning:free", "Nemotron 3.5 Lightning", "Gratis · jalur cepat untuk tugas agentic", true),
-            FallbackTarget(AiProvider.OPENROUTER, "google/gemma-4-31b-it:free", "Gemma 4 31B IT", "Gratis · kuat untuk coding dan analisis", true),
-            FallbackTarget(AiProvider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", "Cadangan Gemini · lebih kuat untuk tugas panjang", true),
+            FallbackTarget(AiProvider.GROQ, "openai/gpt-oss-20b", "Groq · GPT-OSS 20B", "Cadangan cepat · tarif/kuota mengikuti akun Groq", false),
+            FallbackTarget(AiProvider.OPENROUTER, "nvidia/nemotron-3.5-lightning:free", "Nemotron 3.5 Lightning", "Gratis · model cepat untuk pekerjaan agentic", true),
+            FallbackTarget(AiProvider.GROQ, "openai/gpt-oss-120b", "Groq · GPT-OSS 120B", "Cadangan kualitas tinggi · tarif/kuota mengikuti akun Groq", false),
+            FallbackTarget(AiProvider.OPENROUTER, "google/gemma-4-31b-it:free", "Gemma 4 31B IT", "Gratis · coding dan analisis multimodal", true),
+            FallbackTarget(AiProvider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", "Cadangan Gemini untuk tugas lebih panjang", true),
             FallbackTarget(AiProvider.OPENROUTER, "openrouter/free", "OpenRouter Free Router", "Penyelamat terakhir · memilih model gratis yang tersedia", true)
         )
     }
