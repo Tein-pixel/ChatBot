@@ -807,6 +807,9 @@ private fun Composer(
     onCancelEdit: () -> Unit
 ) {
     var thinkingInfoOpen by remember { mutableStateOf(false) }
+    var addExpanded by remember { mutableStateOf(false) }
+    val hasDraft = draft.isNotBlank()
+
     Column(
         Modifier.fillMaxWidth().background(Ink).imePadding().navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 8.dp)
@@ -837,175 +840,137 @@ private fun Composer(
             }
         }
 
-        // A single shared row: compact when empty/one-line, expanding only as text wraps.
-        // Action controls remain aligned to the bottom edge when the editor becomes multiline.
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
-                .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
-                .padding(start = 9.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            var addExpanded by remember { mutableStateOf(false) }
-            Box(Modifier.padding(bottom = 2.dp)) {
-                RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
-                DropdownMenu(
-                    expanded = addExpanded,
-                    onDismissRequest = { addExpanded = false },
-                    containerColor = PanelRaised,
-                    modifier = Modifier.widthIn(min = 230.dp, max = 280.dp)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Kamera", color = MainText) },
-                        leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = Accent) },
-                        onClick = { addExpanded = false; onCamera() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Foto", color = MainText) },
-                        leadingIcon = { Icon(Icons.Default.Image, null, tint = Accent) },
-                        onClick = { addExpanded = false; onPhoto() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("File", color = MainText) },
-                        leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = Accent) },
-                        onClick = { addExpanded = false; onFile() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Skill / Plugin", color = MainText) },
-                        leadingIcon = { Icon(Icons.Default.Extension, null, tint = Accent) },
-                        onClick = { addExpanded = false; onSkill() }
-                    )
-                    HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 5.dp))
-                    Text(
-                        "MODE RESPONS",
-                        color = SubText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 16.dp, top = 5.dp, bottom = 3.dp)
-                    )
-                    ResponseMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(mode.label, color = MainText) },
-                            leadingIcon = {
-                                Icon(
-                                    if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
-                                    null,
-                                    tint = if (state.mode == mode) Accent else SubText
-                                )
-                            },
-                            trailingIcon = {
-                                if (state.mode == mode) Icon(Icons.Default.Check, null, tint = Accent)
-                            },
-                            onClick = { onMode(mode); addExpanded = false }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.width(5.dp))
-
-            BasicTextField(
-                value = draft,
-                onValueChange = onDraft,
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 144.dp)
-                    .padding(vertical = 9.dp),
-                enabled = !state.isStreaming,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = MainText, fontSize = 15.sp, lineHeight = 22.sp
-                ),
-                cursorBrush = SolidColor(Accent),
-                minLines = 1,
-                maxLines = 6,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                decorationBox = { innerTextField ->
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 24.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text(
-                                if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
-                                color = SubText,
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
-                                maxLines = 1
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            )
-
-            Spacer(Modifier.width(5.dp))
-
-            Surface(
-                onClick = { onThinking(!state.thinkingEnabled) },
-                modifier = Modifier.padding(bottom = 2.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = if (state.thinkingEnabled) Color(0xFF27364F) else Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (state.thinkingEnabled) Accent.copy(alpha = 0.75f) else Hairline
-                )
+        if (!hasDraft) {
+            // Empty state: compact two-level composer, matching ChatGPT's idle layout.
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
+                    .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
+                    .padding(start = 12.dp, end = 9.dp, top = 9.dp, bottom = 6.dp)
             ) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp, max = 118.dp)
+                        .padding(horizontal = 2.dp),
+                    enabled = !state.isStreaming,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = MainText, fontSize = 15.sp, lineHeight = 22.sp
+                    ),
+                    cursorBrush = SolidColor(Accent),
+                    minLines = 1,
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
+                                    color = SubText,
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+
+                Spacer(Modifier.height(4.dp))
+
                 Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    Modifier.fillMaxWidth().height(42.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Default.Psychology,
-                        null,
-                        tint = if (state.thinkingEnabled) Accent else SubText,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "Berpikir",
-                        color = if (state.thinkingEnabled) Accent else SubText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (state.thinkingEnabled) {
-                        Spacer(Modifier.width(3.dp))
-                        Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(12.dp))
+                    Box {
+                        RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
+                        ComposerAttachmentMenu(
+                            expanded = addExpanded,
+                            onDismiss = { addExpanded = false },
+                            state = state,
+                            onCamera = { addExpanded = false; onCamera() },
+                            onPhoto = { addExpanded = false; onPhoto() },
+                            onFile = { addExpanded = false; onFile() },
+                            onSkill = { addExpanded = false; onSkill() },
+                            onMode = { onMode(it); addExpanded = false },
+                            onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
+                            onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
+                        )
                     }
+
+                    Spacer(Modifier.width(5.dp))
+                    ThinkingChip(
+                        enabled = state.thinkingEnabled,
+                        onClick = { onThinking(!state.thinkingEnabled) }
+                    )
+                    IconButton(
+                        onClick = { thinkingInfoOpen = true },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = "Informasi mode berpikir",
+                            tint = SubText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    SendComposerButton(
+                        enabled = draft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
+                        streaming = state.isStreaming,
+                        onClick = onSend
+                    )
                 }
             }
-
-            IconButton(
-                onClick = { thinkingInfoOpen = true },
-                modifier = Modifier.size(28.dp).padding(bottom = 1.dp)
+        } else {
+            // Once the user starts typing, collapse to one horizontal row.
+            // Multiline input grows up to five lines; actions remain bottom-aligned.
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
+                    .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
+                    .padding(start = 9.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                Icon(
-                    Icons.Default.Info,
-                    contentDescription = "Informasi mode berpikir",
-                    tint = SubText,
-                    modifier = Modifier.size(15.dp)
+                Box(Modifier.padding(bottom = 2.dp)) {
+                    RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
+                    ComposerAttachmentMenu(
+                        expanded = addExpanded,
+                        onDismiss = { addExpanded = false },
+                        state = state,
+                        onCamera = { addExpanded = false; onCamera() },
+                        onPhoto = { addExpanded = false; onPhoto() },
+                        onFile = { addExpanded = false; onFile() },
+                        onSkill = { addExpanded = false; onSkill() },
+                        onMode = { onMode(it); addExpanded = false },
+                        onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
+                        onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
+                    )
+                }
+
+                Spacer(Modifier.width(5.dp))
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 132.dp)
+                        .padding(vertical = 9.dp),
+                    enabled = !state.isStreaming,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = MainText, fontSize = 15.sp, lineHeight = 22.sp
+                    ),
+                    cursorBrush = SolidColor(Accent),
+                    minLines = 1,
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default)
                 )
-            }
-
-            Spacer(Modifier.width(2.dp))
-
-            Box(
-                Modifier.padding(bottom = 2.dp).size(38.dp).clip(CircleShape)
-                    .background(
-                        if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Accent
-                        else Color(0xFF45464A)
-                    )
-                    .clickable(enabled = !state.isStreaming) { onSend() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (state.isStreaming) {
-                    CircularProgressIndicator(Modifier.size(17.dp), color = MainText, strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        Icons.Default.ArrowUpward,
-                        "Kirim",
-                        tint = if (draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) Ink else SubText
-                    )
-                }
+                Spacer(Modifier.width(6.dp))
+                SendComposerButton(
+                    enabled = draft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
+                    streaming = state.isStreaming,
+                    onClick = onSend
+                )
             }
         }
     }
+
     if (thinkingInfoOpen) {
         AlertDialog(
             onDismissRequest = { thinkingInfoOpen = false },
@@ -1024,6 +989,148 @@ private fun Composer(
                     Text("Mengerti", color = Accent)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun ThinkingChip(enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (enabled) Color(0xFF27364F) else Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (enabled) Accent.copy(alpha = 0.75f) else Hairline
+        )
+    ) {
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Psychology,
+                null,
+                tint = if (enabled) Accent else SubText,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                "Berpikir",
+                color = if (enabled) Accent else SubText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (enabled) {
+                Spacer(Modifier.width(3.dp))
+                Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(13.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendComposerButton(enabled: Boolean, streaming: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(bottom = 2.dp).size(38.dp).clip(CircleShape)
+            .background(if (enabled) Accent else Color(0xFF45464A))
+            .clickable(enabled = !streaming) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (streaming) {
+            CircularProgressIndicator(Modifier.size(17.dp), color = MainText, strokeWidth = 2.dp)
+        } else {
+            Icon(
+                Icons.Default.ArrowUpward,
+                "Kirim",
+                tint = if (enabled) Ink else SubText
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerAttachmentMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    state: ChatUiState,
+    onCamera: () -> Unit,
+    onPhoto: () -> Unit,
+    onFile: () -> Unit,
+    onSkill: () -> Unit,
+    onMode: (ResponseMode) -> Unit,
+    onThinking: () -> Unit,
+    onThinkingInfo: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = PanelRaised,
+        modifier = Modifier.widthIn(min = 230.dp, max = 280.dp)
+    ) {
+        DropdownMenuItem(
+            text = { Text("Kamera", color = MainText) },
+            leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = Accent) },
+            onClick = onCamera
+        )
+        DropdownMenuItem(
+            text = { Text("Foto", color = MainText) },
+            leadingIcon = { Icon(Icons.Default.Image, null, tint = Accent) },
+            onClick = onPhoto
+        )
+        DropdownMenuItem(
+            text = { Text("File", color = MainText) },
+            leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = Accent) },
+            onClick = onFile
+        )
+        DropdownMenuItem(
+            text = { Text("Skill / Plugin", color = MainText) },
+            leadingIcon = { Icon(Icons.Default.Extension, null, tint = Accent) },
+            onClick = onSkill
+        )
+        HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 5.dp))
+        Text(
+            "MODE RESPONS",
+            color = SubText,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 16.dp, top = 5.dp, bottom = 3.dp)
+        )
+        ResponseMode.entries.forEach { mode ->
+            DropdownMenuItem(
+                text = { Text(mode.label, color = MainText) },
+                leadingIcon = {
+                    Icon(
+                        if (mode == ResponseMode.DEEP) Icons.Default.Psychology else Icons.Default.Bolt,
+                        null,
+                        tint = if (state.mode == mode) Accent else SubText
+                    )
+                },
+                trailingIcon = {
+                    if (state.mode == mode) Icon(Icons.Default.Check, null, tint = Accent)
+                },
+                onClick = { onMode(mode) }
+            )
+        }
+        HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 5.dp))
+        DropdownMenuItem(
+            text = { Text(if (state.thinkingEnabled) "Matikan mode Berpikir" else "Aktifkan mode Berpikir", color = MainText) },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Psychology,
+                    null,
+                    tint = if (state.thinkingEnabled) Accent else SubText
+                )
+            },
+            trailingIcon = {
+                if (state.thinkingEnabled) Icon(Icons.Default.Check, null, tint = Accent)
+            },
+            onClick = onThinking
+        )
+        DropdownMenuItem(
+            text = { Text("Info mode Berpikir", color = MainText) },
+            leadingIcon = { Icon(Icons.Default.Info, null, tint = SubText) },
+            onClick = onThinkingInfo
         )
     }
 }
