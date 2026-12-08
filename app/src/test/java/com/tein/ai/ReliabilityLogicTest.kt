@@ -52,4 +52,21 @@ class ReliabilityLogicTest {
         assertFalse(result.completed)
         assertEquals(422, result.statusCode)
     }
+
+    @Test
+    fun streamingUiUpdatesAreThrottledWithoutDroppingFirstUpdate() {
+        assertTrue(shouldPublishStreamUpdate(nowMillis = 100L, lastPublishedAt = 0L))
+        assertFalse(shouldPublishStreamUpdate(nowMillis = 140L, lastPublishedAt = 100L))
+        assertTrue(shouldPublishStreamUpdate(nowMillis = 175L, lastPublishedAt = 100L))
+    }
+
+    @Test
+    fun fallbackBackoffIsExponentialForTransientFailuresOnly() {
+        assertEquals(1_000L, fallbackRetryDelayMillis(ProviderApiException(429, "", "rate limit"), 0))
+        assertEquals(2_000L, fallbackRetryDelayMillis(ProviderApiException(429, "", "rate limit"), 1))
+        assertEquals(4_000L, fallbackRetryDelayMillis(ProviderApiException(429, "", "rate limit"), 2))
+        assertEquals(500L, fallbackRetryDelayMillis(ProviderApiException(503, "", "unavailable"), 0))
+        assertEquals(1_000L, fallbackRetryDelayMillis(ProviderApiException(503, "", "unavailable"), 1))
+        assertEquals(0L, fallbackRetryDelayMillis(ProviderApiException(400, "", "bad request"), 0))
+    }
 }
