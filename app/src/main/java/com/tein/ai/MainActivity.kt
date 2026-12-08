@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +44,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -820,6 +824,9 @@ private fun Composer(
     var thinkingInfoOpen by remember { mutableStateOf(false) }
     var addExpanded by remember { mutableStateOf(false) }
     var inputLineCount by remember { mutableStateOf(1) }
+    val inputFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val composerScope = rememberCoroutineScope()
     val hasDraft = draft.isNotBlank()
     // Keep one BasicTextField instance in the composition while the layout changes.
     // Replacing the field between empty/typing branches drops focus and closes the IME.
@@ -869,15 +876,26 @@ private fun Composer(
             // State changes only adjust its constraints/padding, never replace the focused node.
             BasicTextField(
                 value = draft,
-                onValueChange = onDraft,
+                onValueChange = { value ->
+                    val firstCharacter = draft.isEmpty() && value.isNotEmpty()
+                    onDraft(value)
+                    // The empty-to-typing layout transition can detach the IME focus on
+                    // some Android 10 keyboards. Restore focus after Compose applies layout.
+                    if (firstCharacter) composerScope.launch {
+                        withFrameNanos { }
+                        inputFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+                },
                 modifier = Modifier
+                    .focusRequester(inputFocusRequester)
                     .fillMaxWidth()
                     .align(if (stackedActions) Alignment.TopStart else Alignment.CenterStart)
                     .padding(
                         start = if (stackedActions) 14.dp else 52.dp,
                         end = if (stackedActions) 14.dp else 54.dp,
-                        top = if (stackedActions) 12.dp else 6.dp,
-                        bottom = if (stackedActions) 56.dp else 6.dp
+                        top = if (stackedActions) 16.dp else 6.dp,
+                        bottom = if (stackedActions) 52.dp else 6.dp
                     )
                     .heightIn(
                         min = if (hasDraft) 42.dp else 34.dp,
