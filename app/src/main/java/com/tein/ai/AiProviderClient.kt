@@ -14,19 +14,21 @@ import java.util.concurrent.TimeUnit
 internal fun conciseProviderErrorDetail(detail: String): String {
     val raw = detail.trim()
     if (raw.isBlank()) return ""
-    val extracted = runCatching {
-        val root = JSONObject(raw)
-        val nestedError = root.optJSONObject("error")
-            ?: root.optJSONObject("response")?.optJSONObject("error")
-        sequenceOf(
-            nestedError?.optString("message"),
-            root.optString("message")
-        ).firstOrNull { !it.isNullOrBlank() && it != "null" }
-    }.getOrNull()
-    val message = extracted ?: raw.lineSequence().firstOrNull().orEmpty()
+    // Provider error bodies use a nested JSON "message" field. Extract it without
+    // depending on Android's org.json implementation so this logic stays unit-testable.
+    val encodedMessage = Regex("""\"message\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"""")
+        .find(raw)
+        ?.groupValues
+        ?.getOrNull(1)
+    val message = encodedMessage
+        ?.replace("\\\"", "\"")
+        ?.replace("\\n", " ")
+        ?.replace("\\r", " ")
+        ?.replace("\\t", " ")
+        ?.replace("\\\\", "\\")
+        ?: raw.lineSequence().firstOrNull().orEmpty()
     return message.replace(Regex("\\s+"), " ").take(260)
 }
-
 
 class ProviderApiException(
     val statusCode: Int,
