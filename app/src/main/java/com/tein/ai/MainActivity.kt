@@ -1027,7 +1027,6 @@ private fun Composer(
         )
     }
 }
-}
 
 @Composable
 private fun RoundComposerButton(
