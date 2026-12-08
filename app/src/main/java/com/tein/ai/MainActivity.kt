@@ -894,8 +894,8 @@ private fun Composer(
                     .padding(
                         start = if (stackedActions) 14.dp else 52.dp,
                         end = if (stackedActions) 14.dp else 54.dp,
-                        top = if (stackedActions) 16.dp else 6.dp,
-                        bottom = if (stackedActions) 52.dp else 6.dp
+                        top = if (stackedActions) 20.dp else 6.dp,
+                        bottom = if (stackedActions) 48.dp else 6.dp
                     )
                     .heightIn(
                         min = if (hasDraft) 42.dp else 34.dp,
@@ -974,9 +974,10 @@ private fun Composer(
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
+
+                // Keep the send action pinned to the far right in both composer states.
+                Spacer(Modifier.weight(1f))
 
                 SendComposerButton(
                     enabled = draft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
