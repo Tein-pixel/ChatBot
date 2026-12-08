@@ -55,7 +55,7 @@ Draft disimpan per percakapan di ViewModel. Draft bertahan saat berpindah chat d
 - Mode **Cepat**, **Berpikir**, dan **Berpikir lebih keras** mengatur strategi request. Tombol Berpikir dapat mengaktifkan override ke mode mendalam.
 - Request AI dialirkan secara bertahap melalui Server-Sent Events (SSE).
 - Timeout koneksi 30 detik, timeout baca 120 detik, dan timeout tulis 60 detik.
-- Parser memeriksa format data serta alasan penyelesaian stream provider. Respons yang terpotong karena batas token atau stream yang berakhir tanpa penanda final tidak dianggap selesai secara diam-diam.
+- Parser memeriksa format data serta alasan penyelesaian stream provider. Respons yang terpotong karena batas token atau stream yang berakhir tanpa penanda final tidak dianggap selesai secara diam-diam. Error HTTP provider ditampilkan sebagai ringkasan pesan yang dapat dibaca, bukan JSON mentah.
 - Pembaruan state UI selama streaming dibatasi agar tidak memicu pembaruan terlalu sering (interval publish sekitar 75 ms). Penulisan riwayat selama streaming memiliki cadence tersendiri (sekitar 650 ms), kemudian hasil akhir tetap disimpan.
 - Auto-scroll memakai scroll langsung selama streaming agar animasi smooth-scroll tidak berulang kali bertabrakan; scroll animasi digunakan setelah stream selesai.
 - Jika provider utama gagal setelah mengirim sebagian teks, teks parsial tetap disimpan dan rute fallback dapat diminta melanjutkan dari bagian terakhir.

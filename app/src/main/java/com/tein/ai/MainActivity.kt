@@ -819,7 +819,11 @@ private fun Composer(
 ) {
     var thinkingInfoOpen by remember { mutableStateOf(false) }
     var addExpanded by remember { mutableStateOf(false) }
+    var inputLineCount by remember { mutableStateOf(1) }
     val hasDraft = draft.isNotBlank()
+    // Keep one BasicTextField instance in the composition while the layout changes.
+    // Replacing the field between empty/typing branches drops focus and closes the IME.
+    val stackedActions = !hasDraft || inputLineCount > 1
 
     Column(
         Modifier.fillMaxWidth().background(Ink).imePadding().navigationBarsPadding()
@@ -851,63 +855,91 @@ private fun Composer(
             }
         }
 
-        if (!hasDraft) {
-            // Empty state: compact two-level composer, matching ChatGPT's idle layout.
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
-                    .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
-                    .padding(start = 12.dp, end = 9.dp, top = 9.dp, bottom = 6.dp)
-            ) {
-                BasicTextField(
-                    value = draft,
-                    onValueChange = onDraft,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp, max = 118.dp)
-                        .padding(horizontal = 2.dp),
-                    enabled = !state.isStreaming,
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = MainText, fontSize = 15.sp, lineHeight = 22.sp
-                    ),
-                    cursorBrush = SolidColor(Accent),
-                    minLines = 1,
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    decorationBox = { innerTextField ->
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
-                            if (draft.isEmpty()) {
-                                Text(
-                                    if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
-                                    color = SubText,
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
+        Box(
+            Modifier.fillMaxWidth()
+                .heightIn(
+                    min = if (stackedActions) 104.dp else 56.dp,
+                    max = 176.dp
                 )
-
-                Spacer(Modifier.height(4.dp))
-
-                Row(
-                    Modifier.fillMaxWidth().height(42.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
-                        ComposerAttachmentMenu(
-                            expanded = addExpanded,
-                            onDismiss = { addExpanded = false },
-                            state = state,
-                            onCamera = { addExpanded = false; onCamera() },
-                            onPhoto = { addExpanded = false; onPhoto() },
-                            onFile = { addExpanded = false; onFile() },
-                            onSkill = { addExpanded = false; onSkill() },
-                            onMode = { onMode(it); addExpanded = false },
-                            onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
-                            onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
-                        )
+                .clip(RoundedCornerShape(27.dp))
+                .background(PanelRaised)
+                .border(1.dp, Hairline, RoundedCornerShape(27.dp))
+        ) {
+            // This is intentionally the only BasicTextField in Composer.
+            // State changes only adjust its constraints/padding, never replace the focused node.
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraft,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(if (stackedActions) Alignment.TopStart else Alignment.CenterStart)
+                    .padding(
+                        start = if (stackedActions) 14.dp else 52.dp,
+                        end = if (stackedActions) 14.dp else 54.dp,
+                        top = if (stackedActions) 12.dp else 6.dp,
+                        bottom = if (stackedActions) 56.dp else 6.dp
+                    )
+                    .heightIn(
+                        min = if (hasDraft) 42.dp else 34.dp,
+                        max = if (stackedActions) 108.dp else 42.dp
+                    ),
+                enabled = !state.isStreaming,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = MainText, fontSize = 15.sp, lineHeight = 22.sp
+                ),
+                cursorBrush = SolidColor(Accent),
+                minLines = 1,
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                onTextLayout = { layout ->
+                    inputLineCount = layout.lineCount.coerceAtLeast(1)
+                },
+                decorationBox = { innerTextField ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = if (hasDraft) 26.dp else 34.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (draft.isEmpty()) {
+                            Text(
+                                if (state.isStreaming) "Menunggu jawaban…" else "Tanyakan apa saja",
+                                color = SubText,
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                                maxLines = 1
+                            )
+                        }
+                        innerTextField()
                     }
+                }
+            )
 
+            Row(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .height(42.dp)
+                    .padding(
+                        start = 8.dp,
+                        end = 8.dp,
+                        bottom = if (stackedActions) 4.dp else 0.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
+                    ComposerAttachmentMenu(
+                        expanded = addExpanded,
+                        onDismiss = { addExpanded = false },
+                        state = state,
+                        onCamera = { addExpanded = false; onCamera() },
+                        onPhoto = { addExpanded = false; onPhoto() },
+                        onFile = { addExpanded = false; onFile() },
+                        onSkill = { addExpanded = false; onSkill() },
+                        onMode = { onMode(it); addExpanded = false },
+                        onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
+                        onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
+                    )
+                }
+
+                if (stackedActions) {
                     Spacer(Modifier.width(5.dp))
                     ThinkingChip(
                         enabled = state.thinkingEnabled,
@@ -924,55 +956,10 @@ private fun Composer(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                } else {
                     Spacer(Modifier.weight(1f))
-                    SendComposerButton(
-                        enabled = draft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
-                        streaming = state.isStreaming,
-                        onClick = onSend
-                    )
-                }
-            }
-        } else {
-            // Once the user starts typing, collapse to one horizontal row.
-            // Multiline input grows up to five lines; actions remain bottom-aligned.
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
-                    .background(PanelRaised).border(1.dp, Hairline, RoundedCornerShape(27.dp))
-                    .padding(start = 9.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Box(Modifier.padding(bottom = 2.dp)) {
-                    RoundComposerButton(Icons.Default.Add, "Lampirkan") { addExpanded = true }
-                    ComposerAttachmentMenu(
-                        expanded = addExpanded,
-                        onDismiss = { addExpanded = false },
-                        state = state,
-                        onCamera = { addExpanded = false; onCamera() },
-                        onPhoto = { addExpanded = false; onPhoto() },
-                        onFile = { addExpanded = false; onFile() },
-                        onSkill = { addExpanded = false; onSkill() },
-                        onMode = { onMode(it); addExpanded = false },
-                        onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
-                        onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
-                    )
                 }
 
-                Spacer(Modifier.width(5.dp))
-                BasicTextField(
-                    value = draft,
-                    onValueChange = onDraft,
-                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 132.dp)
-                        .padding(vertical = 9.dp),
-                    enabled = !state.isStreaming,
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = MainText, fontSize = 15.sp, lineHeight = 22.sp
-                    ),
-                    cursorBrush = SolidColor(Accent),
-                    minLines = 1,
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default)
-                )
-                Spacer(Modifier.width(6.dp))
                 SendComposerButton(
                     enabled = draft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
                     streaming = state.isStreaming,

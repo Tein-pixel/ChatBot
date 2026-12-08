@@ -69,4 +69,19 @@ class ReliabilityLogicTest {
         assertEquals(1_000L, fallbackRetryDelayMillis(ProviderApiException(503, "", "unavailable"), 1))
         assertEquals(0L, fallbackRetryDelayMillis(ProviderApiException(400, "", "bad request"), 0))
     }
+
+    @Test
+    fun providerErrorJsonIsShownAsReadableMessage() {
+        val detail = """{"error":{"code":503,"message":"This model is currently experiencing high demand. Please try again later.","status":"UNAVAILABLE"}}"""
+        assertEquals(
+            "This model is currently experiencing high demand. Please try again later.",
+            conciseProviderErrorDetail(detail)
+        )
+    }
+
+    @Test
+    fun malformedProviderErrorFallsBackToFirstUsefulLine() {
+        assertEquals("temporary upstream failure", conciseProviderErrorDetail("temporary upstream failure\\nmore detail"))
+        assertEquals("", conciseProviderErrorDetail("  "))
+    }
 }

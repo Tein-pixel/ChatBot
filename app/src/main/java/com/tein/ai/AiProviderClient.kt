@@ -11,6 +11,23 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+internal fun conciseProviderErrorDetail(detail: String): String {
+    val raw = detail.trim()
+    if (raw.isBlank()) return ""
+    val extracted = runCatching {
+        val root = JSONObject(raw)
+        val nestedError = root.optJSONObject("error")
+            ?: root.optJSONObject("response")?.optJSONObject("error")
+        sequenceOf(
+            nestedError?.optString("message"),
+            root.optString("message")
+        ).firstOrNull { !it.isNullOrBlank() && it != "null" }
+    }.getOrNull()
+    val message = extracted ?: raw.lineSequence().firstOrNull().orEmpty()
+    return message.replace(Regex("\\s+"), " ").take(260)
+}
+
+
 class ProviderApiException(
     val statusCode: Int,
     val responseBody: String,
@@ -199,7 +216,7 @@ class AiProviderClient {
                     in 500..599 -> "Provider sedang bermasalah (HTTP ${response.code})."
                     else -> "Permintaan gagal (HTTP ${response.code})."
                 }
-                throw ProviderApiException(response.code, detail, "$message ${detail}".trim())
+                throw ProviderApiException(response.code, detail, listOf(message, conciseProviderErrorDetail(detail)).filter { it.isNotBlank() }.distinct().joinToString(" "))
             }
             val source = response.body?.source() ?: throw IOException("Respons kosong dari provider.")
             val output = StringBuilder()

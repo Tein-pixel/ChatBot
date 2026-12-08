@@ -68,6 +68,13 @@
 - Batas import backup masih 24 MB.
 - Jika provider menghentikan respons karena batas token, Tein AI menandai jawaban parsial. Auto Fallback dapat mencoba rute lain bila aktif; tanpa fallback, pengguna tetap perlu melanjutkan secara manual.
 
+### Perbaikan input dan pesan error (patch lanjutan 8 Desember 2026)
+- Menyatukan composer menjadi satu `BasicTextField` yang tetap hidup selama transisi layout kosong → mengetik. Ini mencegah field kehilangan fokus dan keyboard tertutup setelah karakter pertama.
+- Placeholder "Tanyakan apa saja" diposisikan pada tengah vertikal area input bagian atas.
+- Ketika draft menjadi multiline, composer kembali menyediakan baris kontrol bawah agar teks tidak bertabrakan dengan tombol.
+- Respons error HTTP yang berbentuk JSON diringkas menjadi pesan provider yang terbaca; status HTTP dan body asli tetap tersedia untuk klasifikasi fallback.
+- Menambahkan unit test untuk ekstraksi pesan error provider dari JSON dan fallback ketika body bukan JSON.
+
 ## [3.3.2] — 2026-12-07
 
 **Status:** rilis sebelumnya  
