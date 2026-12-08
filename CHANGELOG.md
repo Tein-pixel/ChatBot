@@ -2,6 +2,51 @@
 
 ## [3.3.3] — 2026-12-08
 
+**Status:** reliability, composer, dan streaming update  
+**versionCode:** 16  
+**Build terverifikasi:** [GitHub Actions #135](https://github.com/Tein-pixel/ChatBot/actions/runs/47961919912)  
+**Commit:** `7d2f7a8`
+
+### Perubahan composer dan UI
+- Composer kini memiliki dua keadaan adaptif: keadaan kosong memakai layout ringkas dua tingkat; ketika draft mulai berisi, composer berubah menjadi satu baris horizontal.
+- Dalam keadaan kosong, placeholder berada di area input atas dan kontrol berada pada baris bawah.
+- Saat mengetik, area teks menggunakan ruang tengah. Tombol tambah dan kirim tetap berada dalam composer.
+- Tinggi input multiline bertambah sampai maksimum lima baris; setelah itu input menggulir kontennya sendiri.
+- Kontrol Berpikir dan informasi tetap tersedia melalui menu tombol tambah ketika pengguna sedang mengetik. Menu tersebut juga mempertahankan akses ke kamera, foto, file, skill/plugin, dan pilihan mode respons.
+- Perataan input dan tombol dibuat konsisten untuk keadaan kosong maupun mengetik.
+- Composer tetap menggunakan penyesuaian IME dan navigation bar.
+
+### Performa streaming dan Auto Fallback
+- Menambahkan pembatasan frekuensi publish state UI selama streaming dengan interval sekitar 75 ms agar pembaruan teks tidak memicu recomposition berlebihan.
+- Memisahkan cadence pembaruan UI dari cadence penyimpanan riwayat selama streaming; penyimpanan berkala dibatasi sekitar 650 ms dan hasil akhir tetap disimpan.
+- Auto-scroll memakai `scrollToItem` selama stream berlangsung dan smooth-scroll setelah selesai agar animasi tidak dimulai ulang pada setiap potongan teks.
+- Menambahkan exponential backoff antar-rute Auto Fallback untuk kegagalan sementara: HTTP 429 memakai jeda 1/2/4 detik; HTTP 408/500/502/503/504 serta I/O memakai 0,5/1/2 detik.
+- Backoff hanya memberi jeda sebelum mencoba rute fallback berikutnya. Tidak menambahkan retry otomatis terhadap request streaming POST yang sama.
+
+### Pengujian dan build
+- Menambahkan unit test untuk interval publish streaming dan perhitungan exponential backoff.
+- Build #135 berhasil menjalankan `testDebugUnitTest` dan `assembleDebug`.
+- Verifikasi tanda tangan APK melalui `apksigner` berhasil.
+- Artifact debug APK berhasil diunggah ke GitHub Actions.
+
+### Fondasi yang dipertahankan
+- Thread-safety daftar stream aktif menggunakan `ConcurrentHashMap.newKeySet()`.
+- Batas ukuran lampiran tetap 12 MB untuk file umum/gambar dan 8 MB untuk PDF.
+- Timeout jaringan tetap 30 detik untuk koneksi, 120 detik untuk baca, dan 60 detik untuk tulis.
+- Kunci API tetap dienkripsi menggunakan Android Keystore AES-GCM.
+- HTML preview tetap membatasi JavaScript, akses file/konten, dan pemuatan jaringan.
+- Katalog, request provider, format riwayat, serta API key tidak dirombak pada patch ini.
+
+### Tidak diterapkan dengan sengaja
+- Migrasi SharedPreferences ke Room ditunda karena harus disertai migrasi riwayat lama dan pengujian kompatibilitas.
+- Tokenizer universal tidak dipasang. Batas konteks 48.000 karakter tetap merupakan heuristik karakter, bukan ukuran token akurat.
+- Retry HTTP generik untuk request POST streaming tidak dipasang untuk menghindari request duplikat atau biaya ganda.
+- Certificate pinning tidak ditambahkan karena rotasi sertifikat provider dapat memutus koneksi aplikasi.
+- Cloud sync, token counter universal, dan export per-chat belum ditambahkan.
+- Animasi dekoratif tambahan tidak diprioritaskan karena tidak memperbaiki fungsi inti.
+
+## [3.3.3] — 2026-12-08
+
 **Status:** reliability update  
 **versionCode:** 16  
 **Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
@@ -25,7 +70,7 @@
 
 ## [3.3.2] — 2026-12-07
 
-**Status:** versi aplikasi saat ini  
+**Status:** rilis sebelumnya  
 **versionCode:** 15  
 **Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
 
@@ -49,7 +94,7 @@ Semua perubahan penting Tein AI dicatat di dokumen ini. Versi aplikasi mengacu p
 
 ## [3.3.1] — 2026-12-07
 
-**Status:** versi aplikasi saat ini  
+**Status:** rilis sebelumnya  
 **versionCode:** 14  
 **Build terakhir yang memuat perubahan kode aplikasi dan berhasil:** [GitHub Actions untuk branch `main`](https://github.com/Tein-pixel/ChatBot/actions)
 
