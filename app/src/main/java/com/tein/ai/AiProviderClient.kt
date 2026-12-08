@@ -16,7 +16,7 @@ internal fun conciseProviderErrorDetail(detail: String): String {
     if (raw.isBlank()) return ""
     // Provider error bodies use a nested JSON "message" field. Extract it without
     // depending on Android's org.json implementation so this logic stays unit-testable.
-    val encodedMessage = Regex("""\"message\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"""")
+    val encodedMessage = Regex("""\"message\"\s*:\s*\"((?:\\.|[^\"\\])*)\"""")
         .find(raw)
         ?.groupValues
         ?.getOrNull(1)
