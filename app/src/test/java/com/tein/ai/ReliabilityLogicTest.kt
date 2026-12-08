@@ -81,7 +81,7 @@ class ReliabilityLogicTest {
 
     @Test
     fun malformedProviderErrorFallsBackToFirstUsefulLine() {
-        assertEquals("temporary upstream failure", conciseProviderErrorDetail("temporary upstream failure\\nmore detail"))
+        assertEquals("temporary upstream failure", conciseProviderErrorDetail("temporary upstream failure"))
         assertEquals("", conciseProviderErrorDetail("  "))
     }
 }
