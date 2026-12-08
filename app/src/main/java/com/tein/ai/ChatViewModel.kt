@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -49,6 +50,25 @@ data class ChatUiState(
     val configuredProviders: Set<AiProvider> = emptySet(),
     val fallbackNotice: String = ""
 )
+
+internal fun shouldPublishStreamUpdate(
+    nowMillis: Long,
+    lastPublishedAt: Long,
+    minIntervalMillis: Long = 75L
+): Boolean = lastPublishedAt == 0L || nowMillis - lastPublishedAt >= minIntervalMillis
+
+internal fun fallbackRetryDelayMillis(error: Exception, attempt: Int): Long {
+    val multiplier = 1L shl attempt.coerceIn(0, 2)
+    return when (error) {
+        is ProviderApiException -> when (error.statusCode) {
+            429 -> 1_000L * multiplier
+            408, 500, 502, 503, 504 -> 500L * multiplier
+            else -> 0L
+        }
+        is java.io.IOException -> 500L * multiplier
+        else -> 0L
+    }
+}
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val local = LocalStore(application)
@@ -466,11 +486,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         var streamedMessages = messages.toMutableList()
         var lastPersistAt = 0L
+        var lastUiUpdateAt = 0L
         viewModelScope.launch {
             val failedProviders = mutableSetOf<AiProvider>()
             val attempted = mutableListOf<String>()
             val accumulated = StringBuilder()
             var lastFailure: Exception? = null
+            var fallbackBackoffAttempt = 0
             var completed = false
 
             for ((index, candidate) in candidates.withIndex()) {
@@ -516,8 +538,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             if (targetChatId !in invalidatedChatStreams) {
                                 val now = SystemClock.elapsedRealtime()
                                 val persistNow = now - lastPersistAt >= 650L
-                                updateChatMessages(targetChatId, streamedMessages, persist = persistNow)
-                                if (persistNow) lastPersistAt = now
+                                val publishUi = shouldPublishStreamUpdate(now, lastUiUpdateAt)
+                                // Limit recomposition frequency while keeping persistence on its own cadence.
+                                if (publishUi || persistNow) {
+                                    updateChatMessages(targetChatId, streamedMessages, persist = persistNow)
+                                    lastUiUpdateAt = now
+                                    if (persistNow) lastPersistAt = now
+                                }
                             }
                         }
                     }
@@ -531,6 +558,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         failedProviders.add(provider)
                     }
                     if (index == candidates.lastIndex) break
+                    val fallbackDelay = fallbackRetryDelayMillis(e, fallbackBackoffAttempt)
+                    if (fallbackDelay > 0L) {
+                        delay(fallbackDelay)
+                        fallbackBackoffAttempt++
+                    }
                 }
             }
 
