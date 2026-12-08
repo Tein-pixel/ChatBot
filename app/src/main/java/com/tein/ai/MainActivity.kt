@@ -337,8 +337,19 @@ private fun ChatScreen(vm: ChatViewModel) {
                 }
             ) { padding ->
                 val listState = rememberLazyListState()
-                LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
-                    if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
+                LaunchedEffect(
+                    state.messages.size,
+                    state.messages.lastOrNull()?.content?.length,
+                    state.isStreaming
+                ) {
+                    if (state.messages.isNotEmpty()) {
+                        if (state.isStreaming) {
+                            // Avoid restarting a smooth-scroll animation for every streaming update.
+                            listState.scrollToItem(state.messages.lastIndex)
+                        } else {
+                            listState.animateScrollToItem(state.messages.lastIndex)
+                        }
+                    }
                 }
                 Column(Modifier.fillMaxSize().padding(padding).background(Ink)) {
                     if (state.fallbackNotice.isNotBlank()) {
