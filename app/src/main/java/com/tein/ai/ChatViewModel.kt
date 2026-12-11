@@ -47,13 +47,20 @@ internal fun extractTextFromZip(archiveName: String, bytes: ByteArray): String {
                 continue
             }
             entryCount++
-            require(entryCount <= 100) { "ZIP berisi terlalu banyak file (maksimal 100)." }
+            require(entryCount <= 500) { "ZIP berisi terlalu banyak file (maksimal 500)." }
 
             val normalizedName = entry.name.replace('\\', '/')
             val lowerName = normalizedName.substringAfterLast('/').lowercase()
             val extension = lowerName.substringAfterLast('.', "")
-            val isText = extension in textExtensions ||
-                lowerName in setOf("readme", "license", "dockerfile", "makefile", "changelog")
+            val ignoredDirectories = setOf(
+                ".git", ".gradle", ".idea", "node_modules", "build", "dist", "vendor",
+                "out", "target", "coverage", "__pycache__", ".dart_tool", ".venv", ".next", "pods"
+            )
+            val ignoredPath = normalizedName.split('/').any { it.lowercase() in ignoredDirectories }
+            val isText = !ignoredPath && (
+                extension in textExtensions ||
+                    lowerName in setOf("readme", "license", "dockerfile", "makefile", "changelog")
+                )
             val captured = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
 
@@ -61,8 +68,8 @@ internal fun extractTextFromZip(archiveName: String, bytes: ByteArray): String {
                 val count = zip.read(buffer)
                 if (count < 0) break
                 totalUncompressedBytes += count
-                require(totalUncompressedBytes <= 25L * 1024 * 1024) {
-                    "Isi ZIP terlalu besar untuk dianalisis (maksimal 25 MB setelah diekstrak)."
+                require(totalUncompressedBytes <= 40L * 1024 * 1024) {
+                    "Isi ZIP terlalu besar untuk dianalisis (maksimal 40 MB setelah diekstrak)."
                 }
                 if (isText && captured.size() < maxCapturedChars) {
                     val writable = minOf(count, maxCapturedChars - captured.size())
@@ -73,7 +80,7 @@ internal fun extractTextFromZip(archiveName: String, bytes: ByteArray): String {
             if (isText && captured.size() > 0) {
                 val content = String(captured.toByteArray(), Charsets.UTF_8)
                 if (!content.contains('\u0000') && content.any { it.isLetterOrDigit() }) {
-                    val available = maxCapturedChars - output.length()
+                    val available = maxCapturedChars - output.length
                     if (available > 0) {
                         val safeName = normalizedName.replace(Regex("[\\r\\n\\u0000]"), " ").take(140)
                         val block = "\n\n--- File: " + safeName + " ---\n" + content.take(available)
