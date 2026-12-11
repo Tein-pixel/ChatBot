@@ -380,7 +380,15 @@ private fun ChatScreen(vm: ChatViewModel) {
                         ) {
                             Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFFFB7B7), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(state.error, color = Color(0xFFFFD6D6), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(
+                                state.error,
+                                color = Color(0xFFFFD6D6),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                             Icon(Icons.Default.Close, "Tutup", tint = SubText, modifier = Modifier.size(16.dp))
                         }
                     }
@@ -773,7 +781,7 @@ private fun MessageRow(
                     }
                 } else {
                     Column(Modifier.fillMaxWidth()) {
-                        MarkdownContent(message.content)
+                        MarkdownContent(message.content, streaming = streaming)
                         if (!streaming && message.content.isNotBlank()) {
                             AssistantActionBar(onCopy = onCopy, source = message.content)
                         }

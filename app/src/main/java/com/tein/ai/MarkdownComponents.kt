@@ -1,5 +1,6 @@
 package com.tein.ai
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -41,6 +42,8 @@ import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.FileProvider
+import java.io.File
 
 private val CodeSurface = Color(0xFF171819)
 private val CodeBorder = Color(0xFF303236)
@@ -57,7 +60,22 @@ private fun buildChatMarkwon(context: Context): Markwon {
 }
 
 @Composable
-fun MarkdownContent(source: String) {
+fun MarkdownContent(source: String, streaming: Boolean = false) {
+    if (streaming) {
+        // Do not repeatedly parse unfinished fences/tables on each SSE delta.
+        // Plain text stays stable during generation; rich rendering happens once complete.
+        SelectionContainer {
+            Text(
+                text = source,
+                color = Color(0xFFF2F2F3),
+                fontSize = 15.sp,
+                lineHeight = 23.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        return
+    }
+
     val parts = remember(source) {
         val pattern = Regex("(?s)\\x60{3}([^\\n\\x60]*)\\n(.*?)(?:\\x60{3}|\\z)")
         val matches = pattern.findAll(source).toList()
@@ -112,7 +130,10 @@ private fun MarkdownProse(markdown: String) {
             }
         },
         update = { textView ->
-            renderer.setMarkdown(textView, markdown)
+            if (textView.tag != markdown) {
+                textView.tag = markdown
+                renderer.setMarkdown(textView, markdown)
+            }
         }
     )
 }
@@ -125,7 +146,7 @@ private fun MarkwonCodeContent(code: String, language: String) {
     val markdown = remember(code, language) { "$fence$language\n$code\n$fence" }
 
     AndroidView(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
         factory = { ctx ->
             TextView(ctx).apply {
                 val horizontalPadding = (12 * resources.displayMetrics.density).toInt()
@@ -139,8 +160,54 @@ private fun MarkwonCodeContent(code: String, language: String) {
                 setBackgroundColor(AndroidColor.TRANSPARENT)
             }
         },
-        update = { textView -> renderer.setMarkdown(textView, markdown) }
+        update = { textView ->
+            if (textView.tag != markdown) {
+                textView.tag = markdown
+                renderer.setMarkdown(textView, markdown)
+            }
+        }
     )
+}
+
+
+private fun shareCodeFile(context: Context, code: String, language: String) {
+    val normalized = language.lowercase().trim()
+    val extension = when (normalized) {
+        "kotlin" -> "kt"
+        "python" -> "py"
+        "javascript" -> "js"
+        "typescript" -> "ts"
+        "shell", "bash" -> "sh"
+        "markdown" -> "md"
+        "text", "plaintext" -> "txt"
+        "html", "htm", "css", "json", "xml", "java", "kt", "py", "js", "jsx", "ts", "tsx",
+        "sql", "sh", "yml", "yaml", "toml", "gradle", "kts", "dart", "go", "rs", "swift" -> normalized
+        else -> "txt"
+    }
+    val mime = when (extension) {
+        "html", "htm" -> "text/html"
+        "json" -> "application/json"
+        "xml" -> "application/xml"
+        "css" -> "text/css"
+        else -> "text/plain"
+    }
+    try {
+        val directory = File(context.cacheDir, "shared_code").apply { mkdirs() }
+        val expiry = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        directory.listFiles()?.filter { it.lastModified() < expiry }?.forEach { it.delete() }
+        val file = File(directory, "tein-ai-${System.currentTimeMillis()}.$extension")
+        file.writeText(code, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, "Bagikan file"))
+    } catch (_: Exception) {
+        Toast.makeText(context, "File gagal disiapkan untuk dibagikan.", Toast.LENGTH_SHORT).show()
+    }
 }
 
 @Composable
@@ -175,6 +242,12 @@ private fun CodeBlockCard(code: String, language: String) {
                 ) {
                     Text(if (previewMode) "Kode" else "Pratinjau", color = CodeAccent, fontSize = 11.sp)
                 }
+            }
+            IconButton(
+                onClick = { shareCodeFile(context, code, language) },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Default.Share, "Bagikan sebagai file", tint = Color(0xFFB9BCC5), modifier = Modifier.size(17.dp))
             }
             IconButton(
                 onClick = {
@@ -262,7 +335,6 @@ private fun HtmlArtifactPreview(source: String) {
                         request: android.webkit.WebResourceRequest
                     ): Boolean = true
                 }
-                loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->

@@ -3,8 +3,8 @@ package com.tein.ai
 internal data class FinishDecision(
     val completed: Boolean,
     val statusCode: Int = 0,
-    val message: String = ""
-)
+    val message: String = "",
+    val outputLimit: Boolean = false)
 
 internal object StreamFinishReason {
     fun gemini(reason: String): FinishDecision {
@@ -12,8 +12,12 @@ internal object StreamFinishReason {
         return when (normalized) {
             "", "UNSPECIFIED" -> FinishDecision(completed = false)
             "STOP" -> FinishDecision(completed = true)
-            "MAX_TOKENS", "CONTINUATION" -> FinishDecision(false, 408,
-                "Jawaban Gemini mencapai batas keluaran ($normalized) dan belum lengkap.")
+            "MAX_TOKENS", "CONTINUATION" -> FinishDecision(
+                completed = false,
+                statusCode = 408,
+                message = "Batas panjang respons tercapai.",
+                outputLimit = true
+            )
             else -> FinishDecision(false, 422,
                 "Gemini menghentikan respons dengan alasan $normalized.")
         }
@@ -22,8 +26,12 @@ internal object StreamFinishReason {
     fun compatible(reason: String): FinishDecision = when (reason.trim().lowercase()) {
         "", "null" -> FinishDecision(completed = false)
         "stop", "eos_token", "end_turn", "completed" -> FinishDecision(completed = true)
-        "length", "max_tokens" -> FinishDecision(false, 408,
-            "Jawaban mencapai batas token keluaran ($reason) dan belum lengkap.")
+        "length", "max_tokens" -> FinishDecision(
+            completed = false,
+            statusCode = 408,
+            message = "Batas panjang respons tercapai.",
+            outputLimit = true
+        )
         "content_filter" -> FinishDecision(false, 422,
             "Provider menghentikan keluaran karena filter konten.")
         "tool_calls", "function_call" -> FinishDecision(false, 422,

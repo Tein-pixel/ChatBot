@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ReliabilityLogicTest {
     @Test
@@ -29,7 +32,7 @@ class ReliabilityLogicTest {
         val result = StreamFinishReason.gemini("MAX_TOKENS")
         assertFalse(result.completed)
         assertEquals(408, result.statusCode)
-        assertTrue(result.message.contains("belum lengkap"))
+        assertTrue(result.outputLimit)
         assertFalse(StreamFinishReason.gemini("FINISH_REASON_MAX_TOKENS").completed)
     }
 
@@ -44,6 +47,35 @@ class ReliabilityLogicTest {
         val result = StreamFinishReason.compatible("length")
         assertFalse(result.completed)
         assertEquals(408, result.statusCode)
+        assertTrue(result.outputLimit)
+    }
+
+    @Test
+    fun outputBudgetsScaleWithResponseMode() {
+        assertEquals(4096, responseOutputTokenLimit(ResponseMode.FAST))
+        assertEquals(8192, responseOutputTokenLimit(ResponseMode.BALANCED))
+        assertEquals(12288, responseOutputTokenLimit(ResponseMode.DEEP))
+    }
+
+    @Test
+    fun zipArchiveExtractsTextAndSourceFilesForEveryProviderPayload() {
+        val archive = ByteArrayOutputStream()
+        ZipOutputStream(archive).use { zip ->
+            zip.putNextEntry(ZipEntry("src/Main.kt"))
+            zip.write("fun main() = println(\"hello from zip\")".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("README.md"))
+            zip.write("# Project notes".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("assets/image.png"))
+            zip.write(byteArrayOf(0, 1, 2, 3))
+            zip.closeEntry()
+        }
+        val extracted = extractTextFromZip("sample-project.zip", archive.toByteArray())
+        assertTrue(extracted.contains("src/Main.kt"))
+        assertTrue(extracted.contains("hello from zip"))
+        assertTrue(extracted.contains("Project notes"))
+        assertFalse(extracted.contains("image.png"))
     }
 
     @Test

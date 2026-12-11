@@ -17,9 +17,91 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipInputStream
+
+
+internal fun extractTextFromZip(archiveName: String, bytes: ByteArray): String {
+    val textExtensions = setOf(
+        "txt", "md", "markdown", "rst", "json", "jsonl", "csv", "tsv", "xml", "html", "htm",
+        "css", "scss", "js", "jsx", "ts", "tsx", "kt", "kts", "java", "py", "pyi", "go", "rs",
+        "c", "cc", "cpp", "h", "hpp", "cs", "php", "rb", "swift", "dart", "sql", "sh", "bash",
+        "zsh", "yaml", "yml", "toml", "ini", "properties", "conf", "log", "env", "gitignore",
+        "gradle", "makefile"
+    )
+    val output = StringBuilder()
+    var includedFiles = 0
+    var skippedFiles = 0
+    var entryCount = 0
+    var totalUncompressedBytes = 0L
+    val maxCapturedChars = 100_000
+
+    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.isDirectory) {
+                zip.closeEntry()
+                continue
+            }
+            entryCount++
+            require(entryCount <= 100) { "ZIP berisi terlalu banyak file (maksimal 100)." }
+
+            val normalizedName = entry.name.replace('\\', '/')
+            val lowerName = normalizedName.substringAfterLast('/').lowercase()
+            val extension = lowerName.substringAfterLast('.', "")
+            val isText = extension in textExtensions ||
+                lowerName in setOf("readme", "license", "dockerfile", "makefile", "changelog")
+            val captured = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+
+            while (true) {
+                val count = zip.read(buffer)
+                if (count < 0) break
+                totalUncompressedBytes += count
+                require(totalUncompressedBytes <= 25L * 1024 * 1024) {
+                    "Isi ZIP terlalu besar untuk dianalisis (maksimal 25 MB setelah diekstrak)."
+                }
+                if (isText && captured.size() < maxCapturedChars) {
+                    val writable = minOf(count, maxCapturedChars - captured.size())
+                    captured.write(buffer, 0, writable)
+                }
+            }
+
+            if (isText && captured.size() > 0) {
+                val content = String(captured.toByteArray(), Charsets.UTF_8)
+                if (!content.contains('\u0000') && content.any { it.isLetterOrDigit() }) {
+                    val available = maxCapturedChars - output.length()
+                    if (available > 0) {
+                        val safeName = normalizedName.replace(Regex("[\\r\\n\\u0000]"), " ").take(140)
+                        val block = "\n\n--- File: " + safeName + " ---\n" + content.take(available)
+                        output.append(block)
+                        includedFiles++
+                    } else {
+                        skippedFiles++
+                    }
+                } else {
+                    skippedFiles++
+                }
+            } else if (isText) {
+                skippedFiles++
+            }
+            zip.closeEntry()
+            if (output.length >= maxCapturedChars) break
+        }
+    }
+
+    require(includedFiles > 0) { "ZIP tidak berisi file teks atau kode yang didukung." }
+    return buildString {
+        append("Arsip ZIP: ").append(archiveName).append('\n')
+        append("File teks/kode yang dibaca: ").append(includedFiles).append('\n')
+        if (skippedFiles > 0) append("File lain atau isi yang melebihi batas dilewati: ").append(skippedFiles).append('\n')
+        append("Isi berikut diekstrak secara lokal agar dapat dibaca model.\n")
+        append(output)
+    }
+}
 
 data class ChatUiState(
     val chats: List<ChatSession> = emptyList(),
@@ -350,10 +432,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
         }
-        // Enforce the size limit while reading. readBytes() first would allocate the
-        // entire untrusted file before checking its size and could exhaust device memory.
-        val maxBytes = if (mime == "application/pdf") 8 * 1024 * 1024 else 12 * 1024 * 1024
-        val limitMessage = if (mime == "application/pdf") "PDF maksimal 8 MB." else "Ukuran file maksimal 12 MB."
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val isZip = extension == "zip" ||
+            mime.equals("application/zip", true) ||
+            mime.equals("application/x-zip-compressed", true)
+        // Stream with a hard cap before allocation to avoid large/untrusted file OOMs.
+        val maxBytes = when {
+            mime == "application/pdf" -> 8 * 1024 * 1024
+            isZip -> 16 * 1024 * 1024
+            else -> 12 * 1024 * 1024
+        }
+        val limitMessage = when {
+            mime == "application/pdf" -> "PDF maksimal 8 MB."
+            isZip -> "ZIP maksimal 16 MB."
+            else -> "Ukuran file maksimal 12 MB."
+        }
         val bytes = resolver.openInputStream(uri)?.use { input ->
             val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
             val buffer = ByteArray(8192)
@@ -369,6 +462,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         } ?: throw IllegalArgumentException("File tidak dapat dibuka.")
 
         return when {
+            isZip -> ChatAttachment(
+                name = name,
+                mimeType = "application/zip",
+                textContent = extractTextFromZip(name, bytes)
+            )
             mime.startsWith("image/") -> {
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     ?: throw IllegalArgumentException("Format gambar tidak didukung.")
@@ -383,11 +481,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 require(bytes.size <= 8 * 1024 * 1024) { "PDF maksimal 8 MB." }
                 ChatAttachment(name = name, mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP))
             }
-            mime.startsWith("text/") || name.substringAfterLast('.', "").lowercase() in
-                setOf("txt", "md", "markdown", "json", "csv", "xml", "html", "log", "kt", "java", "js", "py", "yaml", "yml") -> {
+            mime.startsWith("text/") || extension in setOf(
+                "txt", "md", "markdown", "json", "jsonl", "csv", "tsv", "xml", "html", "htm",
+                "log", "kt", "kts", "java", "js", "jsx", "ts", "tsx", "py", "yaml", "yml",
+                "toml", "sql", "sh", "css", "gradle", "properties", "dart", "go", "rs"
+            ) -> {
                 ChatAttachment(name = name, mimeType = mime, textContent = String(bytes, Charsets.UTF_8).take(120_000))
             }
-            else -> throw IllegalArgumentException("Format belum didukung. Gunakan gambar, PDF, atau file teks.")
+            else -> throw IllegalArgumentException("Format belum didukung. Gunakan gambar, PDF, ZIP, atau file teks.")
         }
     }
 
@@ -495,7 +596,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             var fallbackBackoffAttempt = 0
             var completed = false
 
-            for ((index, candidate) in candidates.withIndex()) {
+            candidateLoop@ for ((index, candidate) in candidates.withIndex()) {
                 val (provider, model, key) = candidate
                 if (provider in failedProviders) continue
                 val candidateTitle = FallbackTarget.defaults.firstOrNull {
@@ -508,62 +609,84 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(fallbackNotice = "Auto Fallback aktif · beralih ke $candidateTitle")
                 }
 
-                val attemptMessages = if (accumulated.isEmpty()) {
+                var candidateMessages = if (accumulated.isEmpty()) {
                     requestMessages
                 } else {
                     requestMessages + listOf(
                         ChatMessage(role = "assistant", content = accumulated.toString()),
                         ChatMessage(
                             role = "user",
-                            content = "Jawaban sebelumnya terhenti karena model kehabisan kuota atau koneksi terputus. Lanjutkan tepat dari bagian terakhir tanpa mengulang isi yang sudah ada. Pertahankan struktur kode dan jangan menghapus bagian yang sudah selesai."
+                            content = "Lanjutkan tepat dari akhir jawaban sebelumnya. Jangan mengulang bagian yang sudah ada. Selesaikan kode, tabel, atau struktur yang sedang terbuka dan teruskan hingga jawaban benar-benar selesai."
                         )
                     )
                 }
+                var continuationCount = 0
+                var candidateFinished = false
 
-                try {
-                    api.stream(
-                        provider = provider,
-                        apiKey = key,
-                        model = model,
-                        messages = attemptMessages,
-                        systemPrompt = requestPrompt,
-                        mode = requestMode
-                    ) { delta ->
-                        accumulated.append(delta)
-                        val assistantIndex = streamedMessages.indexOfLast { it.role == "assistant" }
-                        if (assistantIndex >= 0) {
-                            streamedMessages[assistantIndex] = streamedMessages[assistantIndex].copy(
-                                content = accumulated.toString()
-                            )
-                            if (targetChatId !in invalidatedChatStreams) {
-                                val now = SystemClock.elapsedRealtime()
-                                val persistNow = now - lastPersistAt >= 650L
-                                val publishUi = shouldPublishStreamUpdate(now, lastUiUpdateAt)
-                                // Limit recomposition frequency while keeping persistence on its own cadence.
-                                if (publishUi || persistNow) {
-                                    updateChatMessages(targetChatId, streamedMessages, persist = persistNow)
-                                    lastUiUpdateAt = now
-                                    if (persistNow) lastPersistAt = now
+                while (!candidateFinished) {
+                    try {
+                        api.stream(
+                            provider = provider,
+                            apiKey = key,
+                            model = model,
+                            messages = candidateMessages,
+                            systemPrompt = requestPrompt,
+                            mode = requestMode
+                        ) { delta ->
+                            accumulated.append(delta)
+                            val assistantIndex = streamedMessages.indexOfLast { it.role == "assistant" }
+                            if (assistantIndex >= 0) {
+                                streamedMessages[assistantIndex] = streamedMessages[assistantIndex].copy(
+                                    content = accumulated.toString()
+                                )
+                                if (targetChatId !in invalidatedChatStreams) {
+                                    val now = SystemClock.elapsedRealtime()
+                                    val persistNow = now - lastPersistAt >= 650L
+                                    val publishUi = shouldPublishStreamUpdate(now, lastUiUpdateAt)
+                                    // Limit recomposition frequency while keeping persistence on its own cadence.
+                                    if (publishUi || persistNow) {
+                                        updateChatMessages(targetChatId, streamedMessages, persist = persistNow)
+                                        lastUiUpdateAt = now
+                                        if (persistNow) lastPersistAt = now
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    completed = true
-                    break
-                } catch (e: Exception) {
-                    lastFailure = e
-                    if (!requestState.autoFallbackEnabled || !isFallbackEligible(e)) break
-                    if (e is ProviderApiException && e.statusCode in setOf(401, 402, 403)) {
-                        failedProviders.add(provider)
-                    }
-                    if (index == candidates.lastIndex) break
-                    val fallbackDelay = fallbackRetryDelayMillis(e, fallbackBackoffAttempt)
-                    if (fallbackDelay > 0L) {
-                        delay(fallbackDelay)
-                        fallbackBackoffAttempt++
+                        completed = true
+                        candidateFinished = true
+                    } catch (e: Exception) {
+                        lastFailure = e
+                        if (e is OutputLimitException && accumulated.isNotBlank() && continuationCount < 3) {
+                            continuationCount++
+                            candidateMessages = requestMessages + listOf(
+                                ChatMessage(role = "assistant", content = accumulated.toString()),
+                                ChatMessage(
+                                    role = "user",
+                                    content = "Teruskan persis dari titik terakhir tanpa mengulang teks atau kode sebelumnya. Pertahankan format dan selesaikan semua bagian yang belum selesai."
+                                )
+                            )
+                            continue
+                        }
+
+                        candidateFinished = true
+                        if (!requestState.autoFallbackEnabled || !isFallbackEligible(e)) {
+                            break@candidateLoop
+                        }
+                        if (e is ProviderApiException && e.statusCode in setOf(401, 402, 403)) {
+                            failedProviders.add(provider)
+                        }
+                        if (index < candidates.lastIndex) {
+                            val fallbackDelay = fallbackRetryDelayMillis(e, fallbackBackoffAttempt)
+                            if (fallbackDelay > 0L) {
+                                delay(fallbackDelay)
+                                fallbackBackoffAttempt++
+                            }
+                        }
                     }
                 }
+
+                if (completed) break@candidateLoop
             }
 
             val wasInvalidated = invalidatedChatStreams.remove(targetChatId)
@@ -579,10 +702,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 updateChatMessages(targetChatId, finalMessages)
 
                 if (_state.value.currentChatId == targetChatId) {
-                    val message = if (completed) "" else buildString {
-                        if (requestState.autoFallbackEnabled) append("Auto Fallback mencoba ${attempted.size} model. ")
-                        append(lastFailure?.message ?: "Tidak ada model cadangan yang memiliki API Key.")
-                        if (accumulated.isNotEmpty()) append("\n\nSebagian jawaban berhasil diterima dan tetap disimpan.")
+                    val message = when {
+                        completed -> ""
+                        accumulated.isNotEmpty() -> "Respons terhenti. Bagian yang sudah diterima tetap disimpan."
+                        lastFailure is OutputLimitException -> "Batas panjang model tercapai. Coba gunakan mode Berpikir atau model lain."
+                        (lastFailure as? ProviderApiException)?.statusCode in setOf(401, 403) ->
+                            "API Key ditolak. Periksa API Key provider."
+                        (lastFailure as? ProviderApiException)?.statusCode == 402 ->
+                            "Kuota atau saldo provider tidak mencukupi."
+                        (lastFailure as? ProviderApiException)?.statusCode == 404 ->
+                            "Model tidak ditemukan. Pilih model lain."
+                        (lastFailure as? ProviderApiException)?.statusCode == 413 ->
+                            "Lampiran atau konteks terlalu besar."
+                        (lastFailure as? ProviderApiException)?.statusCode == 429 ->
+                            "Provider membatasi permintaan. Coba lagi sebentar."
+                        (lastFailure as? ProviderApiException)?.statusCode in 500..599 ->
+                            "Provider sedang mengalami gangguan. Coba lagi."
+                        lastFailure is java.io.IOException ->
+                            "Koneksi ke provider terputus. Periksa internet lalu coba lagi."
+                        else -> "Permintaan gagal. Periksa koneksi dan pengaturan API."
                     }
                     _state.value = _state.value.copy(
                         isStreaming = false,

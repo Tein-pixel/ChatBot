@@ -36,6 +36,14 @@ class ProviderApiException(
     message: String
 ) : IOException(message)
 
+internal class OutputLimitException : IOException("Batas panjang respons model tercapai.")
+
+internal fun responseOutputTokenLimit(mode: ResponseMode): Int = when (mode) {
+    ResponseMode.FAST -> 4096
+    ResponseMode.BALANCED -> 8192
+    ResponseMode.DEEP -> 12288
+}
+
 class AiProviderClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -225,6 +233,7 @@ class AiProviderClient {
             var openAiCompleted = false
             var geminiCompleted = false
             var compatibleDone = false
+            var outputLimitReached = false
             while (!source.exhausted()) {
                 val line = source.readUtf8Line() ?: continue
                 if (!line.startsWith("data:")) continue
@@ -252,10 +261,13 @@ class AiProviderClient {
                             ?.optJSONObject(0)?.optString("finishReason").orEmpty()
                         if (reason.isNotBlank() && !reason.endsWith("UNSPECIFIED", ignoreCase = true)) {
                             val decision = StreamFinishReason.gemini(reason)
-                            if (!decision.completed) throw ProviderApiException(
-                                decision.statusCode, payload,
-                                decision.message.ifBlank { "Stream Gemini berakhir sebelum selesai." }
-                            )
+                            if (!decision.completed) {
+                                if (decision.outputLimit) outputLimitReached = true
+                                else throw ProviderApiException(
+                                    decision.statusCode, payload,
+                                    decision.message.ifBlank { "Stream Gemini berakhir sebelum selesai." }
+                                )
+                            }
                             geminiCompleted = true
                         }
                     }
@@ -265,9 +277,10 @@ class AiProviderClient {
                         val reason = if (reasonValue == null || reasonValue == JSONObject.NULL) "" else reasonValue.toString()
                         if (reason.isNotBlank()) {
                             val decision = StreamFinishReason.compatible(reason)
-                            if (decision.message.isNotBlank()) throw ProviderApiException(
-                                decision.statusCode, payload, decision.message
-                            )
+                            if (decision.message.isNotBlank()) {
+                                if (decision.outputLimit) outputLimitReached = true
+                                else throw ProviderApiException(decision.statusCode, payload, decision.message)
+                            }
                         }
                     }
                     AiProvider.OPENAI -> when (eventJson.optString("type")) {
@@ -275,9 +288,13 @@ class AiProviderClient {
                         "response.incomplete" -> {
                             val reason = eventJson.optJSONObject("response")
                                 ?.optJSONObject("incomplete_details")?.optString("reason").orEmpty()
+                            if (reason.equals("max_output_tokens", ignoreCase = true) ||
+                                reason.equals("max_tokens", ignoreCase = true)) {
+                                throw OutputLimitException()
+                            }
                             throw ProviderApiException(408, payload,
-                                if (reason.isNotBlank()) "Respons OpenAI belum lengkap: $reason."
-                                else "Respons OpenAI terhenti sebelum selesai; mencoba model cadangan.")
+                                if (reason.isNotBlank()) "Respons OpenAI belum lengkap."
+                                else "Respons OpenAI terhenti sebelum selesai.")
                         }
                         "response.failed" -> {
                             val detail = eventJson.optJSONObject("response")?.optJSONObject("error")
@@ -299,6 +316,7 @@ class AiProviderClient {
                     AiProvider.GROQ, AiProvider.OPENROUTER -> parseCompatibleDelta(payload)
                 }
                 if (delta.isNotEmpty()) { output.append(delta); onDelta(delta) }
+                if (outputLimitReached) throw OutputLimitException()
             }
             when (provider) {
                 AiProvider.OPENAI -> if (!openAiCompleted) throw ProviderApiException(
@@ -333,7 +351,7 @@ class AiProviderClient {
         }
         val generationConfig = JSONObject()
             .put("temperature", if (mode == ResponseMode.FAST) 0.45 else 0.7)
-            .put("maxOutputTokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+            .put("maxOutputTokens", responseOutputTokenLimit(mode))
         // Gemini 3+ exposes a native thinking level. Do not send the deprecated thinkingBudget.
         if (mode == ResponseMode.DEEP && model.startsWith("gemini-3")) {
             generationConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "HIGH"))
@@ -380,7 +398,7 @@ class AiProviderClient {
             .put("instructions", system)
             .put("input", input)
             .put("stream", true)
-            .put("max_output_tokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+            .put("max_output_tokens", responseOutputTokenLimit(mode))
         // Enable native reasoning on the GPT-6 model family; request only a provider summary,
         // never raw private reasoning tokens.
         if (mode == ResponseMode.DEEP && model.startsWith("gpt-6")) {
@@ -421,7 +439,7 @@ class AiProviderClient {
         }
         val body = JSONObject().put("model", model).put("messages", list).put("stream", true)
             .put("temperature", if (mode == ResponseMode.FAST) 0.45 else 0.7)
-            .put("max_tokens", if (mode == ResponseMode.DEEP) 4096 else 2048)
+            .put("max_tokens", responseOutputTokenLimit(mode))
         if (mode == ResponseMode.DEEP && provider == AiProvider.GROQ &&
             model in setOf("openai/gpt-oss-20b", "openai/gpt-oss-120b")) {
             body.put("reasoning_effort", "high").put("include_reasoning", false)
