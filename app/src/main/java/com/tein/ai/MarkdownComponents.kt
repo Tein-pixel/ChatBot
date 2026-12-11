@@ -135,7 +135,7 @@ private fun MarkdownProse(markdown: String, renderer: Markwon, fontScale: Float)
             }
         },
         update = { textView ->
-            val renderKey = "$fontScale:$markdown"
+            val renderKey = fontScale to markdown
             if (textView.tag != renderKey) {
                 textView.tag = renderKey
                 textView.textSize = 15f * fontScale
@@ -166,7 +166,7 @@ private fun MarkwonCodeContent(code: String, language: String, renderer: Markwon
             }
         },
         update = { textView ->
-            val renderKey = "$fontScale:$markdown"
+            val renderKey = fontScale to markdown
             if (textView.tag != renderKey) {
                 textView.tag = renderKey
                 textView.textSize = 12f * fontScale

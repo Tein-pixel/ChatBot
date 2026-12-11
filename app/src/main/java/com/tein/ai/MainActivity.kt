@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.imePadding
@@ -378,7 +379,10 @@ private fun ChatScreen(vm: ChatViewModel) {
                         onDraft = ::updateDraft,
                         state = state,
                         onSend = {
-                            if (vm.sendMessage(draft)) updateDraft("")
+                            if (vm.sendMessage(draft)) {
+                                shouldFollowChat = true
+                                updateDraft("")
+                            }
                         },
                         onCamera = ::launchCamera,
                         onPhoto = { photoPicker.launch("image/*") },
