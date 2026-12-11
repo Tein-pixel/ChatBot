@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -142,6 +144,9 @@ private fun ChatScreen(vm: ChatViewModel) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val clipboard = LocalClipboardManager.current
+    val chatListState = rememberLazyListState()
+    var shouldFollowChat by remember(state.currentChatId) { mutableStateOf(true) }
+    var chatInitialPositioned by remember(state.currentChatId) { mutableStateOf(false) }
     var draft by remember(state.currentChatId) {
         mutableStateOf(vm.getDraft(state.currentChatId))
     }
@@ -154,6 +159,50 @@ private fun ChatScreen(vm: ChatViewModel) {
     var skillsOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+
+    LaunchedEffect(chatListState, state.currentChatId) {
+        snapshotFlow {
+            val layout = chatListState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()
+            if (layout.totalItemsCount == 0 || lastVisible == null) null
+            else lastVisible.index >= layout.totalItemsCount - 1 &&
+                lastVisible.offset + lastVisible.size <= layout.viewportEndOffset + 48
+        }.collect { nearBottom ->
+            if (chatInitialPositioned && nearBottom != null) shouldFollowChat = nearBottom
+        }
+    }
+
+    suspend fun scrollToLatestMessageEnd(index: Int) {
+        withFrameNanos { }
+        var item = chatListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item == null) {
+            chatListState.scrollToItem(index)
+            withFrameNanos { }
+            item = chatListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        }
+        val layout = chatListState.layoutInfo
+        item?.let {
+            val overflow = (it.offset + it.size - layout.viewportEndOffset).coerceAtLeast(0)
+            if (overflow > 0) chatListState.scrollBy(overflow.toFloat())
+        }
+    }
+
+    LaunchedEffect(
+        state.currentChatId,
+        state.messages.size,
+        state.messages.lastOrNull()?.content?.length,
+        settingsOpen,
+        apiManagerOpen
+    ) {
+        if (settingsOpen || apiManagerOpen || state.messages.isEmpty()) return@LaunchedEffect
+        if (!chatInitialPositioned) {
+            scrollToLatestMessageEnd(state.messages.lastIndex)
+            chatInitialPositioned = true
+        } else if (shouldFollowChat) {
+            scrollToLatestMessageEnd(state.messages.lastIndex)
+        }
+    }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.addAttachment(uri)
@@ -308,7 +357,9 @@ private fun ChatScreen(vm: ChatViewModel) {
                 onGoogleSignIn = { signInGoogle(it) },
                 onGoogleSignOut = vm::googleSignOut,
                 onClearHistory = vm::clearAllChats,
-                onMode = { selected -> vm.setMode(selected) }
+                onMode = vm::setMode,
+                chatFontScale = state.chatFontScale,
+                onFontScale = vm::setChatFontScale
             )
             else -> Scaffold(
                 containerColor = Ink,
@@ -340,21 +391,6 @@ private fun ChatScreen(vm: ChatViewModel) {
                     )
                 }
             ) { padding ->
-                val listState = rememberLazyListState()
-                LaunchedEffect(
-                    state.messages.size,
-                    state.messages.lastOrNull()?.content?.length,
-                    state.isStreaming
-                ) {
-                    if (state.messages.isNotEmpty()) {
-                        if (state.isStreaming) {
-                            // Avoid restarting a smooth-scroll animation for every streaming update.
-                            listState.scrollToItem(state.messages.lastIndex)
-                        } else {
-                            listState.animateScrollToItem(state.messages.lastIndex)
-                        }
-                    }
-                }
                 Column(Modifier.fillMaxSize().padding(padding).background(Ink)) {
                     if (state.fallbackNotice.isNotBlank()) {
                         Row(
@@ -396,7 +432,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         WelcomePane(Modifier.weight(1f), onSuggestion = ::updateDraft)
                     } else {
                         LazyColumn(
-                            state = listState,
+                            state = chatListState,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentPadding = PaddingValues(start = 17.dp, end = 17.dp, top = 18.dp, bottom = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(21.dp)
@@ -407,6 +443,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                                     streaming = state.isStreaming && message == state.messages.lastOrNull(),
                                     thinkingActive = (state.thinkingEnabled || state.mode == ResponseMode.DEEP) &&
                                         state.isStreaming && message == state.messages.lastOrNull(),
+                                    fontScale = state.chatFontScale,
                                     onCopy = { clipboard.setText(AnnotatedString(message.content)) },
                                     onEdit = {
                                         updateDraft(message.content)
@@ -688,6 +725,7 @@ private fun MessageRow(
     message: ChatMessage,
     streaming: Boolean,
     thinkingActive: Boolean,
+    fontScale: Float,
     onCopy: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -707,7 +745,12 @@ private fun MessageRow(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (message.content.isNotBlank()) {
-                        Text(message.content, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+                        Text(
+                            message.content,
+                            color = MainText,
+                            fontSize = 15.sp * fontScale,
+                            lineHeight = 23.sp * fontScale
+                        )
                     }
                     if (message.attachments.isNotEmpty()) {
                         Spacer(Modifier.height(7.dp))
@@ -718,7 +761,7 @@ private fun MessageRow(
                                     null, tint = Accent, modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(Modifier.width(5.dp))
-                                Text(attachment.name, color = SubText, fontSize = 11.sp, maxLines = 1)
+                                Text(attachment.name, color = SubText, fontSize = 11.sp * fontScale, maxLines = 1)
                             }
                         }
                     }
@@ -781,7 +824,7 @@ private fun MessageRow(
                     }
                 } else {
                     Column(Modifier.fillMaxWidth()) {
-                        MarkdownContent(message.content, streaming = streaming)
+                        MarkdownContent(message.content, streaming = streaming, fontScale = fontScale)
                         if (!streaming && message.content.isNotBlank()) {
                             AssistantActionBar(onCopy = onCopy, source = message.content)
                         }
@@ -1503,10 +1546,13 @@ private fun SettingsPage(
     onGoogleSignIn: (String) -> Unit,
     onGoogleSignOut: () -> Unit,
     onClearHistory: () -> Unit,
-    onMode: (ResponseMode) -> Unit
+    onMode: (ResponseMode) -> Unit,
+    chatFontScale: Float,
+    onFontScale: (Float) -> Unit
 ) {
     var webClientId by remember { mutableStateOf(state.webClientId) }
     var selectedMode by remember { mutableStateOf(state.mode) }
+    var selectedFontScale by remember { mutableFloatStateOf(chatFontScale) }
     var activeSection by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -1538,6 +1584,16 @@ private fun SettingsPage(
                 ) {
                     selectedMode = state.mode
                     activeSection = "preferences"
+                }
+            }
+            SettingsGroup {
+                SettingsNavigationRow(
+                    Icons.Default.TextFields,
+                    "Ukuran teks chat",
+                    "${(chatFontScale * 100).toInt()}% · atur besar teks percakapan"
+                ) {
+                    selectedFontScale = chatFontScale
+                    activeSection = "font"
                 }
             }
             SettingsGroup {
@@ -1599,6 +1655,53 @@ private fun SettingsPage(
             },
             dismissButton = {
                 TextButton(onClick = { activeSection = "" }) { Text("Batal", color = SubText) }
+            }
+        )
+
+        "font" -> AlertDialog(
+            onDismissRequest = { activeSection = "" },
+            containerColor = Panel,
+            title = { Text("Ukuran teks chat", color = MainText, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Atur besar teks pesan dan kode. Pengaturan ini tersimpan di perangkat.",
+                        color = SubText, fontSize = 12.sp, lineHeight = 17.sp)
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(PanelRaised).padding(14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "Aa  Contoh teks percakapan",
+                            color = MainText,
+                            fontSize = 15.sp * selectedFontScale,
+                            lineHeight = 22.sp * selectedFontScale
+                        )
+                    }
+                    Text("${(selectedFontScale * 100).toInt()}%", color = Accent,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = selectedFontScale,
+                        onValueChange = { selectedFontScale = normalizeChatFontScale(it) },
+                        valueRange = 0.8f..1.4f,
+                        steps = 5
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Kecil", color = SubText, fontSize = 10.sp)
+                        Text("Standar", color = SubText, fontSize = 10.sp)
+                        Text("Besar", color = SubText, fontSize = 10.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onFontScale(selectedFontScale); activeSection = "" }) {
+                    Text("Simpan", color = Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedFontScale = chatFontScale; activeSection = "" }) {
+                    Text("Batal", color = SubText)
+                }
             }
         )
         "google" -> AlertDialog(

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ private val CodeBorder = Color(0xFF303236)
 private val CodeText = Color(0xFFD9DEEA)
 private val CodeAccent = Color(0xFFB7C9F5)
 
+
 private fun buildChatMarkwon(context: Context): Markwon {
     val prism = Prism4j(GeneratedGrammarLocator())
     val syntaxTheme = Prism4jThemeDarkula.create()
@@ -60,67 +62,70 @@ private fun buildChatMarkwon(context: Context): Markwon {
 }
 
 @Composable
-fun MarkdownContent(source: String, streaming: Boolean = false) {
-    if (streaming) {
-        // Do not repeatedly parse unfinished fences/tables on each SSE delta.
-        // Plain text stays stable during generation; rich rendering happens once complete.
-        SelectionContainer {
-            Text(
-                text = source,
-                color = Color(0xFFF2F2F3),
-                fontSize = 15.sp,
-                lineHeight = 23.sp,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        return
-    }
-
-    val parts = remember(source) {
-        val pattern = Regex("(?s)\\x60{3}([^\\n\\x60]*)\\n(.*?)(?:\\x60{3}|\\z)")
-        val matches = pattern.findAll(source).toList()
-        buildList {
-            var cursor = 0
-            matches.forEach { match ->
-                val prose = source.substring(cursor, match.range.first)
-                if (prose.isNotBlank()) add(MarkdownPart.Prose(prose))
-                add(MarkdownPart.Code(match.groupValues[2].trimEnd(), match.groupValues[1].trim().ifBlank { "code" }))
-                cursor = match.range.last + 1
-            }
-            val tail = source.substring(cursor)
-            if (tail.isNotBlank()) add(MarkdownPart.Prose(tail))
-        }
-    }
+fun MarkdownContent(source: String, streaming: Boolean = false, fontScale: Float = 1.0f) {
+    val context = LocalContext.current
+    val renderer = remember(context) { buildChatMarkwon(context) }
+    val parts = remember(source) { parseMarkdownParts(source) }
 
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        parts.forEach { part ->
-            when (part) {
-                is MarkdownPart.Prose -> MarkdownProse(part.value)
-                is MarkdownPart.Code -> CodeBlockCard(part.code, part.language)
+        parts.forEachIndexed { index, part ->
+            key(index) {
+                when (part) {
+                    is MarkdownPart.Prose -> MarkdownProse(part.value, renderer, fontScale)
+                    is MarkdownPart.Code -> {
+                        if (streaming && !part.complete) {
+                            StreamingCodeBlock(part.code, part.language, fontScale)
+                        } else {
+                            CodeBlockCard(part.code, part.language, renderer, fontScale)
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+private fun parseMarkdownParts(source: String): List<MarkdownPart> {
+    val pattern = Regex("(?s)\\x60{3}([^\\n\\x60]*)\\n(.*?)(\\x60{3}|\\z)")
+    val matches = pattern.findAll(source).toList()
+    val result = mutableListOf<MarkdownPart>()
+
+    fun addProseBlocks(value: String) {
+        value.split(Regex("\\n[\\t ]*\\n+")).forEach { block ->
+            if (block.isNotBlank()) result += MarkdownPart.Prose(block.trim())
+        }
+    }
+
+    var cursor = 0
+    matches.forEach { match ->
+        addProseBlocks(source.substring(cursor, match.range.first))
+        result += MarkdownPart.Code(
+            code = match.groupValues[2].trimEnd(),
+            language = match.groupValues[1].trim().ifBlank { "code" },
+            complete = match.groupValues[3].length == 3
+        )
+        cursor = match.range.last + 1
+    }
+    addProseBlocks(source.substring(cursor))
+    return result
 }
 
 private sealed interface MarkdownPart {
     data class Prose(val value: String) : MarkdownPart
-    data class Code(val code: String, val language: String) : MarkdownPart
+    data class Code(val code: String, val language: String, val complete: Boolean) : MarkdownPart
 }
 
 @Composable
-private fun MarkdownProse(markdown: String) {
-    val context = LocalContext.current
-    val renderer = remember(context) { buildChatMarkwon(context) }
-
+private fun MarkdownProse(markdown: String, renderer: Markwon, fontScale: Float) {
     AndroidView(
         modifier = Modifier.fillMaxWidth(),
         factory = { ctx ->
             TextView(ctx).apply {
                 setTextColor(AndroidColor.rgb(242, 242, 243))
-                textSize = 15f
+                textSize = 15f * fontScale
                 setLineSpacing(3f, 1.12f)
                 setTextIsSelectable(true)
                 movementMethod = LinkMovementMethod.getInstance()
@@ -130,8 +135,10 @@ private fun MarkdownProse(markdown: String) {
             }
         },
         update = { textView ->
-            if (textView.tag != markdown) {
-                textView.tag = markdown
+            val renderKey = "$fontScale:$markdown"
+            if (textView.tag != renderKey) {
+                textView.tag = renderKey
+                textView.textSize = 15f * fontScale
                 renderer.setMarkdown(textView, markdown)
             }
         }
@@ -139,9 +146,7 @@ private fun MarkdownProse(markdown: String) {
 }
 
 @Composable
-private fun MarkwonCodeContent(code: String, language: String) {
-    val context = LocalContext.current
-    val renderer = remember(context) { buildChatMarkwon(context) }
+private fun MarkwonCodeContent(code: String, language: String, renderer: Markwon, fontScale: Float) {
     val fence = 96.toChar().toString().repeat(3)
     val markdown = remember(code, language) { "$fence$language\n$code\n$fence" }
 
@@ -152,7 +157,7 @@ private fun MarkwonCodeContent(code: String, language: String) {
                 val horizontalPadding = (12 * resources.displayMetrics.density).toInt()
                 setPadding(horizontalPadding, horizontalPadding, horizontalPadding, horizontalPadding)
                 setTextColor(AndroidColor.rgb(217, 222, 234))
-                textSize = 12f
+                textSize = 12f * fontScale
                 typeface = android.graphics.Typeface.MONOSPACE
                 setLineSpacing(2f, 1.08f)
                 setTextIsSelectable(true)
@@ -161,16 +166,48 @@ private fun MarkwonCodeContent(code: String, language: String) {
             }
         },
         update = { textView ->
-            if (textView.tag != markdown) {
-                textView.tag = markdown
+            val renderKey = "$fontScale:$markdown"
+            if (textView.tag != renderKey) {
+                textView.tag = renderKey
+                textView.textSize = 12f * fontScale
                 renderer.setMarkdown(textView, markdown)
             }
         }
     )
 }
 
+@Composable
+private fun StreamingCodeBlock(code: String, language: String, fontScale: Float) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+            .background(CodeSurface).border(1.dp, CodeBorder, RoundedCornerShape(13.dp))
+    ) {
+        Text(
+            language.uppercase(),
+            color = CodeAccent,
+            fontSize = 10.sp * fontScale,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+        HorizontalDivider(color = CodeBorder)
+        SelectionContainer {
+            Text(
+                code,
+                color = CodeText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp * fontScale,
+                lineHeight = 17.sp * fontScale,
+                softWrap = false,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState())
+                    .padding(12.dp)
+            )
+        }
+    }
+}
 
-private fun shareCodeFile(context: Context, code: String, language: String) {
+private fun shareCodeFile(context: Context, code: String, language: String) {private fun shareCodeFile(context: Context, code: String, language: String) {
     val normalized = language.lowercase().trim()
     val extension = when (normalized) {
         "kotlin" -> "kt"
@@ -211,7 +248,7 @@ private fun shareCodeFile(context: Context, code: String, language: String) {
 }
 
 @Composable
-private fun CodeBlockCard(code: String, language: String) {
+private fun CodeBlockCard(code: String, language: String, renderer: Markwon, fontScale: Float) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var previewMode by remember(code) { mutableStateOf(false) }
@@ -231,7 +268,7 @@ private fun CodeBlockCard(code: String, language: String) {
             Text(
                 if (isHtml) "HTML · Artifact" else language.uppercase(),
                 color = CodeAccent,
-                fontSize = 11.sp,
+                fontSize = 11.sp * fontScale,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
@@ -266,7 +303,7 @@ private fun CodeBlockCard(code: String, language: String) {
         if (isHtml && previewMode) {
             HtmlArtifactPreview(code)
         } else {
-            MarkwonCodeContent(code, language)
+            MarkwonCodeContent(code, language, renderer, fontScale)
         }
     }
 
