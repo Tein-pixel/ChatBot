@@ -207,7 +207,7 @@ private fun StreamingCodeBlock(code: String, language: String, fontScale: Float)
     }
 }
 
-private fun shareCodeFile(context: Context, code: String, language: String) {private fun shareCodeFile(context: Context, code: String, language: String) {
+private fun shareCodeFile(context: Context, code: String, language: String) {
     val normalized = language.lowercase().trim()
     val extension = when (normalized) {
         "kotlin" -> "kt"
