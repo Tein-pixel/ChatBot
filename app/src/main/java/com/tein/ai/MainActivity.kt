@@ -823,38 +823,40 @@ private fun Composer(
 ) {
     var thinkingInfoOpen by remember { mutableStateOf(false) }
     var addExpanded by remember { mutableStateOf(false) }
-    var inputLineCount by remember { mutableStateOf(1) }
-    val inputFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val composerScope = rememberCoroutineScope()
-    val hasDraft = draft.isNotBlank()
-    // Keep one BasicTextField instance in the composition while the layout changes.
-    // Replacing the field between empty/typing branches drops focus and closes the IME.
-    val stackedActions = !hasDraft || inputLineCount > 1
 
     Column(
         Modifier.fillMaxWidth().background(Ink).imePadding().navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 8.dp)
     ) {
         if (state.editingMessageId.isNotBlank()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("Mengedit pesan", color = Accent, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = onCancelEdit) { Text("Batal", color = SubText) }
             }
         }
+
         if (state.pendingAttachments.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 6.dp)) {
-                state.pendingAttachments.forEach { a ->
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 5.dp, vertical = 6.dp)
+            ) {
+                state.pendingAttachments.forEach { attachment ->
                     Row(
                         Modifier.padding(end = 7.dp).clip(RoundedCornerShape(10.dp))
-                            .background(PanelRaised).padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                            .background(PanelRaised)
+                            .padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(if (a.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.InsertDriveFile,
-                            null, tint = Accent, modifier = Modifier.size(15.dp))
+                        Icon(
+                            if (attachment.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.InsertDriveFile,
+                            null, tint = Accent, modifier = Modifier.size(15.dp)
+                        )
                         Spacer(Modifier.width(5.dp))
-                        Text(a.name, color = MainText, fontSize = 11.sp, maxLines = 1)
-                        IconButton(onClick = { onRemoveAttachment(a.id) }, modifier = Modifier.size(24.dp)) {
+                        Text(attachment.name, color = MainText, fontSize = 11.sp, maxLines = 1)
+                        IconButton(onClick = { onRemoveAttachment(attachment.id) }, modifier = Modifier.size(24.dp)) {
                             Icon(Icons.Default.Close, "Hapus lampiran", tint = SubText, modifier = Modifier.size(14.dp))
                         }
                     }
@@ -862,45 +864,21 @@ private fun Composer(
             }
         }
 
-        Box(
+        // Keep the editor width and control-row position constant while the draft
+        // wraps or receives explicit newlines. This prevents a line-count/layout
+        // feedback loop that made the composer rapidly jump between two layouts.
+        Column(
             Modifier.fillMaxWidth()
-                .heightIn(
-                    min = if (stackedActions) 104.dp else 56.dp,
-                    max = 176.dp
-                )
+                .heightIn(min = 104.dp, max = 184.dp)
                 .clip(RoundedCornerShape(27.dp))
                 .background(PanelRaised)
                 .border(1.dp, Hairline, RoundedCornerShape(27.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
-            // This is intentionally the only BasicTextField in Composer.
-            // State changes only adjust its constraints/padding, never replace the focused node.
             BasicTextField(
                 value = draft,
-                onValueChange = { value ->
-                    val firstCharacter = draft.isEmpty() && value.isNotEmpty()
-                    onDraft(value)
-                    // The empty-to-typing layout transition can detach the IME focus on
-                    // some Android 10 keyboards. Restore focus after Compose applies layout.
-                    if (firstCharacter) composerScope.launch {
-                        withFrameNanos { }
-                        inputFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
-                },
-                modifier = Modifier
-                    .focusRequester(inputFocusRequester)
-                    .fillMaxWidth()
-                    .align(if (stackedActions) Alignment.TopStart else Alignment.CenterStart)
-                    .padding(
-                        start = if (stackedActions) 14.dp else 52.dp,
-                        end = if (stackedActions) 14.dp else 54.dp,
-                        top = if (stackedActions) 20.dp else 6.dp,
-                        bottom = if (stackedActions) 48.dp else 6.dp
-                    )
-                    .heightIn(
-                        min = if (hasDraft) 42.dp else 34.dp,
-                        max = if (stackedActions) 108.dp else 42.dp
-                    ),
+                onValueChange = onDraft,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp, max = 116.dp),
                 enabled = !state.isStreaming,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     color = MainText, fontSize = 15.sp, lineHeight = 22.sp
@@ -909,12 +887,9 @@ private fun Composer(
                 minLines = 1,
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                onTextLayout = { layout ->
-                    inputLineCount = layout.lineCount.coerceAtLeast(1)
-                },
                 decorationBox = { innerTextField ->
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = if (hasDraft) 26.dp else 34.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 38.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (draft.isEmpty()) {
@@ -931,14 +906,11 @@ private fun Composer(
                 }
             )
 
+            Spacer(Modifier.height(4.dp))
+
+            // The action row is always present, including while typing.
             Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .height(42.dp)
-                    .padding(
-                        start = 8.dp,
-                        end = 8.dp,
-                        bottom = if (stackedActions) 4.dp else 0.dp
-                    ),
+                Modifier.fillMaxWidth().height(42.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
@@ -957,26 +929,23 @@ private fun Composer(
                     )
                 }
 
-                if (stackedActions) {
-                    Spacer(Modifier.width(5.dp))
-                    ThinkingChip(
-                        enabled = state.thinkingEnabled,
-                        onClick = { onThinking(!state.thinkingEnabled) }
+                Spacer(Modifier.width(5.dp))
+                ThinkingChip(
+                    enabled = state.thinkingEnabled,
+                    onClick = { onThinking(!state.thinkingEnabled) }
+                )
+                IconButton(
+                    onClick = { thinkingInfoOpen = true },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = "Informasi mode berpikir",
+                        tint = SubText,
+                        modifier = Modifier.size(16.dp)
                     )
-                    IconButton(
-                        onClick = { thinkingInfoOpen = true },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = "Informasi mode berpikir",
-                            tint = SubText,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
 
-                // Keep the send action pinned to the far right in both composer states.
                 Spacer(Modifier.weight(1f))
 
                 SendComposerButton(
