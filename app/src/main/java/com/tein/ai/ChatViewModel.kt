@@ -709,21 +709,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 updateChatMessages(targetChatId, finalMessages)
 
                 if (_state.value.currentChatId == targetChatId) {
+                    val failureStatus = (lastFailure as? ProviderApiException)?.statusCode
                     val message = when {
                         completed -> ""
                         accumulated.isNotEmpty() -> "Respons terhenti. Bagian yang sudah diterima tetap disimpan."
-                        lastFailure is OutputLimitException -> "Batas panjang model tercapai. Coba gunakan mode Berpikir atau model lain."
-                        (lastFailure as? ProviderApiException)?.statusCode in setOf(401, 403) ->
+                        lastFailure is OutputLimitException -> "Batas panjang model tercapai. Coba gunakan model lain."
+                        failureStatus == 401 || failureStatus == 403 ->
                             "API Key ditolak. Periksa API Key provider."
-                        (lastFailure as? ProviderApiException)?.statusCode == 402 ->
-                            "Kuota atau saldo provider tidak mencukupi."
-                        (lastFailure as? ProviderApiException)?.statusCode == 404 ->
-                            "Model tidak ditemukan. Pilih model lain."
-                        (lastFailure as? ProviderApiException)?.statusCode == 413 ->
-                            "Lampiran atau konteks terlalu besar."
-                        (lastFailure as? ProviderApiException)?.statusCode == 429 ->
-                            "Provider membatasi permintaan. Coba lagi sebentar."
-                        (lastFailure as? ProviderApiException)?.statusCode in 500..599 ->
+                        failureStatus == 402 -> "Kuota atau saldo provider tidak mencukupi."
+                        failureStatus == 404 -> "Model tidak ditemukan. Pilih model lain."
+                        failureStatus == 413 -> "Lampiran atau konteks terlalu besar."
+                        failureStatus == 429 -> "Provider membatasi permintaan. Coba lagi sebentar."
+                        failureStatus != null && failureStatus in 500..599 ->
                             "Provider sedang mengalami gangguan. Coba lagi."
                         lastFailure is java.io.IOException ->
                             "Koneksi ke provider terputus. Periksa internet lalu coba lagi."
