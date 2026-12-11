@@ -150,5 +150,8 @@ data class PromptSkill(
 )
 
 
+internal fun normalizeChatFontScale(value: Float): Float =
+    value.coerceIn(0.8f, 1.4f)
+
 internal fun effectiveRequestMode(selectedMode: ResponseMode, thinkingEnabled: Boolean): ResponseMode =
     if (thinkingEnabled) ResponseMode.DEEP else selectedMode

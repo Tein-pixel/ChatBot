@@ -38,6 +38,11 @@ class LocalStore(context: Context) {
 
     fun getMode() = ResponseMode.fromId(prefs.getString("mode", "balanced") ?: "balanced")
     fun setMode(value: ResponseMode) { prefs.edit().putString("mode", value.id).apply() }
+    fun getChatFontScale(): Float =
+        normalizeChatFontScale(prefs.getFloat("chat_font_scale", 1.0f))
+    fun setChatFontScale(value: Float) {
+        prefs.edit().putFloat("chat_font_scale", normalizeChatFontScale(value)).apply()
+    }
     fun getSystemPrompt() = prefs.getString("system_prompt", "") ?: ""
     fun setSystemPrompt(value: String) { prefs.edit().putString("system_prompt", value).apply() }
     fun getWebClientId() = prefs.getString("google_web_client_id", "") ?: ""

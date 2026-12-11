@@ -10,6 +10,13 @@ import java.util.zip.ZipOutputStream
 
 class ReliabilityLogicTest {
     @Test
+    fun chatFontScaleIsClampedToSupportedRange() {
+        assertEquals(0.8f, normalizeChatFontScale(0.2f))
+        assertEquals(1.0f, normalizeChatFontScale(1.0f))
+        assertEquals(1.4f, normalizeChatFontScale(2.0f))
+    }
+
+    @Test
     fun selectedResponseModeIsPreserved() {
         assertEquals(ResponseMode.FAST, effectiveRequestMode(ResponseMode.FAST, false))
         assertEquals(ResponseMode.BALANCED, effectiveRequestMode(ResponseMode.BALANCED, false))

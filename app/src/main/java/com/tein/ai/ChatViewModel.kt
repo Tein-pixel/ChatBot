@@ -117,6 +117,7 @@ data class ChatUiState(
     val provider: AiProvider = AiProvider.GEMINI,
     val model: String = AiProvider.GEMINI.defaultModel,
     val mode: ResponseMode = ResponseMode.BALANCED,
+    val chatFontScale: Float = 1.0f,
     val pendingAttachments: List<ChatAttachment> = emptyList(),
     val isStreaming: Boolean = false,
     val thinkingEnabled: Boolean = false,
@@ -185,6 +186,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             provider = provider,
             model = resolveSavedModel(provider),
             mode = local.getMode(),
+            chatFontScale = local.getChatFontScale(),
             hasApiKey = secrets.has(provider),
             autoFallbackEnabled = local.isAutoFallbackEnabled(),
             fallbackOrder = local.getFallbackOrder(),
@@ -308,6 +310,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         local.setMode(value)
         // An explicit menu selection takes precedence over the temporary Thinking override.
         _state.value = _state.value.copy(mode = value, thinkingEnabled = false, thinkingStatus = "")
+    }
+
+    fun setChatFontScale(value: Float) {
+        val normalized = normalizeChatFontScale(value)
+        local.setChatFontScale(normalized)
+        _state.value = _state.value.copy(chatFontScale = normalized)
     }
 
     fun setThinkingEnabled(enabled: Boolean) {
