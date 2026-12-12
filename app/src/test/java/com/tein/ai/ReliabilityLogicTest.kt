@@ -123,4 +123,22 @@ class ReliabilityLogicTest {
         assertEquals("temporary upstream failure", conciseProviderErrorDetail("temporary upstream failure"))
         assertEquals("", conciseProviderErrorDetail("  "))
     }
+
+    @Test
+    fun webSearchSupportIsProviderAndModelAware() {
+        assertTrue(supportsWebSearch(AiProvider.GEMINI, "gemini-3.5-flash"))
+        assertTrue(supportsWebSearch(AiProvider.OPENAI, "gpt-6.1-terra"))
+        assertTrue(supportsWebSearch(AiProvider.OPENROUTER, "deepseek/deepseek-v4-flash:free"))
+        assertTrue(supportsWebSearch(AiProvider.GROQ, "openai/gpt-oss-20b"))
+        assertFalse(supportsWebSearch(AiProvider.GROQ, "llama-3.3-70b-versatile"))
+        assertFalse(supportsWebSearch(AiProvider.GEMINI, ""))
+    }
+
+    @Test
+    fun webSearchIntentDetectsExplicitSearchAndCurrentInformation() {
+        assertTrue(shouldUseWebSearch("coba searching dulu"))
+        assertTrue(shouldUseWebSearch("cari berita terbaru hari ini"))
+        assertTrue(shouldUseWebSearch("Who is the current CEO?"))
+        assertFalse(shouldUseWebSearch("Jelaskan fotosintesis dengan sederhana"))
+    }
 }
