@@ -192,5 +192,5 @@ internal fun shouldUseWebSearch(prompt: String): Boolean {
         "berita", "news", "harga", "kurs", "nilai tukar", "jadwal", "skor", "klasemen",
         "cuaca", "versi baru", "versi terbaru", "rilis terbaru", "update terbaru"
     )
-    return triggers.any(normalized::contains)
+    return triggers.any { trigger -> normalized.contains(trigger) }
 }
