@@ -1653,7 +1653,7 @@ private fun SettingsPage(
                 ) { activeSection = "privacy" }
             }
             Text(
-                "Tein AI · 3.2.2 · com.tein.ai",
+                "Tein AI · 3.3.4 · com.tein.ai",
                 color = SubText, fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
