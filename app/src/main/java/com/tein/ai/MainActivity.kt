@@ -390,6 +390,7 @@ private fun ChatScreen(vm: ChatViewModel) {
                         onSkill = { skillsOpen = true },
                         onMode = vm::setMode,
                         onThinking = vm::setThinkingEnabled,
+                        onWebSearch = vm::setWebSearchEnabled,
                         onRemoveAttachment = vm::removeAttachment,
                         onCancelEdit = vm::cancelEdit
                     )
@@ -873,6 +874,7 @@ private fun Composer(
     onSkill: () -> Unit,
     onMode: (ResponseMode) -> Unit,
     onThinking: (Boolean) -> Unit,
+    onWebSearch: (Boolean) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit
 ) {
@@ -980,6 +982,7 @@ private fun Composer(
                         onSkill = { addExpanded = false; onSkill() },
                         onMode = { onMode(it); addExpanded = false },
                         onThinking = { onThinking(!state.thinkingEnabled); addExpanded = false },
+                        onWebSearch = { onWebSearch(!state.webSearchEnabled); addExpanded = false },
                         onThinkingInfo = { addExpanded = false; thinkingInfoOpen = true }
                     )
                 }
@@ -1101,6 +1104,7 @@ private fun ComposerAttachmentMenu(
     onSkill: () -> Unit,
     onMode: (ResponseMode) -> Unit,
     onThinking: () -> Unit,
+    onWebSearch: () -> Unit,
     onThinkingInfo: () -> Unit
 ) {
     DropdownMenu(
@@ -1128,6 +1132,35 @@ private fun ComposerAttachmentMenu(
             text = { Text("Skill / Plugin", color = MainText) },
             leadingIcon = { Icon(Icons.Default.Extension, null, tint = Accent) },
             onClick = onSkill
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    if (state.webSearchEnabled) "Pencarian Web · Aktif" else "Pencarian Web · Nonaktif",
+                    color = MainText
+                )
+            },
+            leadingIcon = {
+                Icon(Icons.Default.Search, null, tint = if (state.webSearchEnabled) Accent else SubText)
+            },
+            trailingIcon = {
+                if (state.webSearchEnabled) Icon(Icons.Default.Check, null, tint = Accent)
+            },
+            onClick = onWebSearch
+        )
+        Text(
+            when {
+                !state.webSearchEnabled -> "Pencarian web dimatikan. Aktifkan untuk menggunakan search bawaan provider."
+                supportsWebSearch(state.provider, state.model) ->
+                    "Pencarian otomatis saat diminta atau informasi terbaru dibutuhkan. Kuota/biaya mengikuti provider."
+                state.provider == AiProvider.GROQ ->
+                    "Model Groq ini belum mendukung Browser Search. Pilih openai/gpt-oss-20b atau openai/gpt-oss-120b."
+                else -> "Model ini belum mendukung Web Search. Pilih model Gemini, GPT, atau OpenRouter yang mendukung tool."
+            },
+            color = SubText,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
         HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 5.dp))
         Text(
