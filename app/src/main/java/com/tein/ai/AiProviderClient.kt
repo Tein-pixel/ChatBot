@@ -569,11 +569,11 @@ class AiProviderClient {
     private fun formatSourceReferences(sources: LinkedHashMap<String, String>): String {
         if (sources.isEmpty()) return ""
         return buildString {
-            append("\\n\\n**Sumber:**")
+            append("\n\n**Sumber:**")
             sources.entries.take(8).forEach { (url, title) ->
                 val safeTitle = title.replace("]", "").ifBlank { "Sumber web" }
                 val safeUrl = url.replace(" ", "%20").replace(")", "%29")
-                append("\\n- [").append(safeTitle).append("](").append(safeUrl).append(")")
+                append("\n- [").append(safeTitle).append("](").append(safeUrl).append(")")
             }
         }
     }
