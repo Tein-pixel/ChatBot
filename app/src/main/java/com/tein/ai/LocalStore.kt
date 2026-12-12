@@ -47,6 +47,11 @@ class LocalStore(context: Context) {
     fun setSystemPrompt(value: String) { prefs.edit().putString("system_prompt", value).apply() }
     fun getWebClientId() = prefs.getString("google_web_client_id", "") ?: ""
     fun setWebClientId(value: String) { prefs.edit().putString("google_web_client_id", value.trim()).apply() }
+
+    fun isWebSearchEnabled(): Boolean = prefs.getBoolean("web_search_enabled", true)
+    fun setWebSearchEnabled(value: Boolean) {
+        prefs.edit().putBoolean("web_search_enabled", value).apply()
+    }
     fun getAccountName() = prefs.getString("google_name", "") ?: ""
     fun getAccountEmail() = prefs.getString("google_email", "") ?: ""
 
