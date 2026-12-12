@@ -129,6 +129,7 @@ data class ChatUiState(
     val activeSkillId: String = "",
     val systemPrompt: String = "",
     val webClientId: String = "",
+    val webSearchEnabled: Boolean = true,
     val googleName: String = "",
     val googleEmail: String = "",
     val availableModels: List<String> = emptyList(),
@@ -195,6 +196,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             activeSkillId = local.getActiveSkillId(),
             systemPrompt = local.getSystemPrompt(),
             webClientId = local.getWebClientId(),
+            webSearchEnabled = local.isWebSearchEnabled(),
             googleName = local.getAccountName(),
             googleEmail = local.getAccountEmail(),
             availableModels = provider.models,
@@ -646,7 +648,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             model = model,
                             messages = candidateMessages,
                             systemPrompt = requestPrompt,
-                            mode = requestMode
+                            mode = requestMode,
+                            webSearchEnabled = requestState.webSearchEnabled
                         ) { delta ->
                             accumulated.append(delta)
                             val assistantIndex = streamedMessages.indexOfLast { it.role == "assistant" }
@@ -772,6 +775,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun saveWebClientId(value: String) {
         local.setWebClientId(value)
         _state.value = _state.value.copy(webClientId = value)
+    }
+
+    fun setWebSearchEnabled(value: Boolean) {
+        local.setWebSearchEnabled(value)
+        _state.value = _state.value.copy(webSearchEnabled = value)
     }
     fun saveSkill(name: String, instructions: String) {
         if (name.isBlank() || instructions.isBlank()) return
