@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.3.4] — 2026-12-12
+
+**Status:** native Web Search integration  
+**versionCode:** 17  
+**Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
+
+### Ditambahkan
+- Menambahkan integrasi pencarian web native ke jalur request provider; bukan sekadar prompt yang meminta model berpura-pura browsing.
+- Gemini memakai Google Search grounding.
+- OpenAI memakai tool `web_search` pada Responses API.
+- OpenRouter memakai server-side `openrouter:web_search`, dengan batas maksimal dua penggunaan pencarian per request.
+- Groq memakai Browser Search hanya untuk model GPT-OSS yang didukung; jalur ini memakai respons non-streaming sesuai persyaratan tool provider.
+- Menambahkan toggle **Pencarian Web** di menu tombol tambah (+). Pengaturan aktif secara default dan disimpan secara lokal.
+- Menambahkan deteksi permintaan penelusuran eksplisit dan pertanyaan yang memerlukan informasi terkini.
+- Mengumpulkan metadata sitasi dari respons provider dan menambahkan tautan sumber ke jawaban ketika tersedia.
+- Menambahkan petunjuk di menu ketika model Groq yang dipilih belum mendukung Browser Search.
+
+### Pengujian dan kompatibilitas
+- Menambahkan unit test untuk dukungan pencarian per provider/model dan deteksi maksud pencarian.
+- API key pencarian terpisah tidak diperlukan; integrasi menggunakan API key provider yang telah disimpan.
+- Ketersediaan tool, kuota, limit, dan biaya mengikuti provider serta model. Provider tidak selalu mengembalikan metadata URL sitasi.
+- Model Groq selain GPT-OSS yang didukung tidak menerima Browser Search; aplikasi memberi petunjuk agar pengguna mengganti model, bukan mengklaim telah melakukan pencarian.
+
 ## [3.3.3] — 2026-12-08
 
 **Status:** reliability, composer, dan streaming update  
