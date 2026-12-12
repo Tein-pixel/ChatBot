@@ -1,6 +1,6 @@
 # Tein AI
 
-**Versi aplikasi:** 3.3.3 · **versionCode:** 16 · **Build CI terbaru:** #135 (berhasil) · **Tanggal:** 8 Desember 2026
+**Versi aplikasi:** 3.3.4 · **versionCode:** 17 · **Build:** diproses melalui GitHub Actions · **Tanggal:** 12 Desember 2026
 
 Tein AI adalah chatbot Android native berbasis Kotlin dan Jetpack Compose. Aplikasi mendukung beberapa penyedia AI, streaming jawaban, katalog model, Auto Fallback, riwayat lokal, lampiran, renderer Markdown/kode, dan mode respons bertingkat.
 
@@ -49,6 +49,23 @@ Composer memiliki dua keadaan yang mengikuti isi draft:
 - Composer menggunakan `imePadding()` dan `navigationBarsPadding()` untuk menyesuaikan keyboard dan area navigasi.
 
 Draft disimpan per percakapan di ViewModel. Draft bertahan saat berpindah chat dan selama ViewModel masih hidup; draft tidak dijanjikan tetap ada setelah proses aplikasi dihentikan oleh sistem atau aplikasi ditutup paksa.
+
+### Pencarian Web
+
+Tein AI kini memiliki integrasi pencarian web native melalui API provider yang sedang dipakai. Pengaturan **Pencarian Web** tersedia dari tombol tambah (+) pada composer dan aktif secara default; pilih lagi untuk menonaktifkannya. Preferensi tersimpan di perangkat.
+
+| Provider | Integrasi | Catatan |
+|---|---|---|
+| **Gemini** | Google Search grounding pada Gemini API | Model dapat mencari ketika permintaan membutuhkan informasi web; metadata grounding dipakai untuk menampilkan sumber. |
+| **OpenRouter** | Server-side `openrouter:web_search` | Tool otomatis tersedia untuk model yang kompatibel; pemakaian pencarian dibatasi maksimal dua kali per request. |
+| **OpenAI** | Responses API `web_search` | Tool dipilih otomatis oleh model atau diwajibkan ketika pengguna meminta pencarian secara eksplisit. |
+| **Groq** | Browser Search | Hanya untuk model GPT-OSS yang didukung. Permintaan pencarian memakai respons non-streaming karena batasan tool provider. |
+
+- Tidak diperlukan API key pencarian tambahan. Tein AI memakai API key provider yang sudah disimpan.
+- Untuk permintaan eksplisit seperti “cari di web” atau pertanyaan yang jelas membutuhkan fakta terkini, aplikasi mengaktifkan jalur pencarian yang sesuai provider/model.
+- Tautan sumber ditampilkan ketika provider mengembalikan metadata sitasi. Tidak semua hasil provider selalu menyertakan URL sumber.
+- Ketersediaan tool, kuota, batas penggunaan, dan biaya tetap mengikuti provider serta model. Pada Groq, pilih model GPT-OSS yang didukung untuk Browser Search.
+- Bila model tidak mendukung tool, Tein AI tidak mengklaim sudah browsing atau mengarang sumber; menu menampilkan petunjuk model yang sesuai.
 
 ### Mode respons dan streaming
 
