@@ -25,10 +25,19 @@ enum class AiProvider(
         "meta-llama/llama-3.3-70b-versatile"
     ), false),
     OPENROUTER("openrouter", "OpenRouter", "openrouter/free", listOf(
-        "deepseek/deepseek-v4.1-flash-1017",
+        "cognitivecomputations/dolphin-mistral-24b-venice-edition",
         "nousresearch/hermes-4-405b",
+        "sao10k/l3.1-euryale-70b",
+        "thedrummer/cydonia-24b-v4.1",
         "thedrummer/skyfall-36b-v2",
+        "anthracite-org/magnum-v4-72b",
         "meta-llama/llama-3.3-70b-instruct",
+        "huihui-ai/qwen3-16b-abliterated",
+        "cognitivecomputations/dolphin-mixtral-8x22b",
+        "cognitivecomputations/dolphin-2.9.1-llama-3-70b",
+        "deepseek/deepseek-v4.1-flash-1017",
+        "deepseek/deepseek-v4.1-flash-abliterated",
+        "deepseek/deepseek-v4.1-flash-1017-abliterated",
         "deepseek/deepseek-r1:free",
         "deepseek/deepseek-chat:free",
         "deepseek/deepseek-r1-0528:free",
@@ -81,6 +90,7 @@ enum class AiProvider(
         fun fromId(id: String): AiProvider = entries.firstOrNull { it.id == id } ?: GEMINI
     }
 }
+
 enum class ResponseMode(val id: String, val label: String, val instruction: String) {
     FAST("fast", "Cepat", "Utamakan jawaban langsung, ringkas, dan cepat."),
     BALANCED("balanced", "Berpikir", "Analisis permintaan dengan cermat dan berikan jawaban seimbang."),
@@ -90,7 +100,6 @@ enum class ResponseMode(val id: String, val label: String, val instruction: Stri
         fun fromId(id: String): ResponseMode = entries.firstOrNull { it.id == id } ?: BALANCED
     }
 }
-
 
 data class FallbackTarget(
     val provider: AiProvider,
@@ -149,7 +158,6 @@ data class PromptSkill(
     val name: String,
     val instructions: String
 )
-
 
 internal fun normalizeChatFontScale(value: Float): Float =
     value.coerceIn(0.8f, 1.4f)
