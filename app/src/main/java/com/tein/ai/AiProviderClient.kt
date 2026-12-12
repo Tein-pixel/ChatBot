@@ -198,6 +198,7 @@ class AiProviderClient {
     suspend fun stream(
         provider: AiProvider, apiKey: String, model: String,
         messages: List<ChatMessage>, systemPrompt: String, mode: ResponseMode,
+        webSearchEnabled: Boolean = false,
         onDelta: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "API Key belum diatur." }
@@ -209,13 +210,27 @@ class AiProviderClient {
             append("Untuk tugas kompleks, periksa jawaban dengan cermat; jangan mengungkap penalaran internal tersembunyi.\n\n")
             append("Mode respons: ").append(mode.instruction)
             if (systemPrompt.isNotBlank()) append("\n\nInstruksi pengguna:\n").append(systemPrompt)
+            val searchAvailable = webSearchEnabled && supportsWebSearch(provider, model)
+            if (searchAvailable) {
+                append("\n\nPENCARIAN WEB AKTIF: tool pencarian web native tersedia pada request ini. ")
+                append("Gunakan tool untuk permintaan penelusuran eksplisit dan fakta yang dapat berubah. ")
+                append("Jangan pernah mengaku tidak ada tool web aktif. Sertakan sumber yang dikembalikan tool.")
+            } else if (webSearchEnabled) {
+                append("\n\nPENCARIAN WEB: model/provider yang dipilih tidak menyediakan integrasi pencarian pada request ini. ")
+                append("Jangan mengarang hasil atau mengaku sudah menelusuri web; jelaskan bahwa pengguna perlu memilih model yang didukung.")
+            } else {
+                append("\n\nPencarian Web dinonaktifkan oleh pengguna. Jangan mengaku telah melakukan pencarian.")
+            }
         }
+        val searchAvailable = webSearchEnabled && supportsWebSearch(provider, model)
+        val forceSearch = searchAvailable && shouldUseWebSearch(messages.lastOrNull { it.role == "user" }?.content.orEmpty())
+        val groqSearchRequest = provider == AiProvider.GROQ && searchAvailable && forceSearch
 
         val request = when (provider) {
-            AiProvider.GEMINI -> geminiRequest(apiKey, model, messages, system, mode)
-            AiProvider.OPENAI -> openAiRequest(apiKey, model, messages, system, mode)
+            AiProvider.GEMINI -> geminiRequest(apiKey, model, messages, system, mode, searchAvailable)
+            AiProvider.OPENAI -> openAiRequest(apiKey, model, messages, system, mode, searchAvailable, forceSearch)
             AiProvider.GROQ, AiProvider.OPENROUTER ->
-                compatibleRequest(provider, apiKey, model, messages, system, mode)
+                compatibleRequest(provider, apiKey, model, messages, system, mode, searchAvailable, forceSearch)
         }
 
         client.newCall(request).execute().use { response ->
@@ -233,8 +248,26 @@ class AiProviderClient {
                 }
                 throw ProviderApiException(response.code, detail, listOf(message, conciseProviderErrorDetail(detail)).filter { it.isNotBlank() }.distinct().joinToString(" "))
             }
+            if (groqSearchRequest) {
+                val payload = response.body?.string().orEmpty()
+                if (payload.isBlank()) throw IOException("Groq Browser Search mengembalikan respons kosong.")
+                val root = try { JSONObject(payload) } catch (e: Exception) {
+                    throw IOException("Respons Groq Browser Search tidak valid.", e)
+                }
+                val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                val answer = compatibleContentText(message?.opt("content")).trim()
+                if (answer.isBlank()) throw IOException("Groq Browser Search tidak mengirim jawaban teks.")
+                val sources = linkedMapOf<String, String>()
+                collectSourceReferences(root, sources)
+                val citationBlock = formatSourceReferences(sources)
+                val result = answer + citationBlock
+                onDelta(result)
+                return@use result
+            }
+
             val source = response.body?.source() ?: throw IOException("Respons kosong dari provider.")
             val output = StringBuilder()
+            val sources = linkedMapOf<String, String>()
             var openAiCompleted = false
             var geminiCompleted = false
             var compatibleDone = false
@@ -248,6 +281,7 @@ class AiProviderClient {
                 val eventJson = try { JSONObject(payload) } catch (e: Exception) {
                     throw IOException("Paket data streaming ${provider.label} tidak valid; respons tidak dianggap selesai.", e)
                 }
+                collectSourceReferences(eventJson, sources)
                 val streamError = eventJson.optJSONObject("error")
                     ?: eventJson.optJSONObject("response")?.optJSONObject("error")
                 if (streamError != null) {
@@ -332,12 +366,18 @@ class AiProviderClient {
                     408, "", "Stream ${provider.label} terputus sebelum penanda [DONE].")
             }
             if (output.isBlank()) throw IOException("Model tidak mengirim teks. Coba model lain atau cek pengaturan API.")
+            val citationBlock = formatSourceReferences(sources)
+            if (citationBlock.isNotEmpty()) {
+                output.append(citationBlock)
+                onDelta(citationBlock)
+            }
             output.toString()
         }
     }
 
     private fun geminiRequest(
-        key: String, model: String, messages: List<ChatMessage>, system: String, mode: ResponseMode
+        key: String, model: String, messages: List<ChatMessage>, system: String, mode: ResponseMode,
+        webSearchEnabled: Boolean
     ): Request {
         val contents = JSONArray()
         messages.filter { it.role == "user" || it.role == "assistant" }.forEach { message ->
@@ -364,6 +404,9 @@ class AiProviderClient {
         val body = JSONObject().put("contents", contents)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("generationConfig", generationConfig)
+        if (webSearchEnabled) {
+            body.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+        }
         val encoded = java.net.URLEncoder.encode(model, "UTF-8")
         return Request.Builder()
             .url("https://generativelanguage.googleapis.com/v1beta/models/$encoded:streamGenerateContent?alt=sse")
@@ -372,7 +415,8 @@ class AiProviderClient {
     }
 
     private fun openAiRequest(
-        key: String, model: String, messages: List<ChatMessage>, system: String, mode: ResponseMode
+        key: String, model: String, messages: List<ChatMessage>, system: String, mode: ResponseMode,
+        webSearchEnabled: Boolean, forceWebSearch: Boolean
     ): Request {
         val input = JSONArray()
         messages.filter { it.role == "user" || it.role == "assistant" }.forEach { message ->
@@ -404,6 +448,10 @@ class AiProviderClient {
             .put("input", input)
             .put("stream", true)
             .put("max_output_tokens", responseOutputTokenLimit(mode))
+        if (webSearchEnabled) {
+            body.put("tools", JSONArray().put(JSONObject().put("type", "web_search")))
+            body.put("tool_choice", if (forceWebSearch) "required" else "auto")
+        }
         // Enable native reasoning on the GPT-6 model family; request only a provider summary,
         // never raw private reasoning tokens.
         if (mode == ResponseMode.DEEP && model.startsWith("gpt-6")) {
@@ -419,7 +467,8 @@ class AiProviderClient {
 
     private fun compatibleRequest(
         provider: AiProvider, key: String, model: String,
-        messages: List<ChatMessage>, system: String, mode: ResponseMode
+        messages: List<ChatMessage>, system: String, mode: ResponseMode,
+        webSearchEnabled: Boolean, forceWebSearch: Boolean
     ): Request {
         val list = JSONArray().put(JSONObject().put("role", "system").put("content", system))
         messages.filter { it.role == "user" || it.role == "assistant" }.forEach { m ->
@@ -453,6 +502,25 @@ class AiProviderClient {
             listOf("reason", "nemotron", "deepseek", "qwq", "qwen3", "r1").any { model.contains(it, ignoreCase = true) }) {
             body.put("reasoning", JSONObject().put("effort", "high").put("exclude", true))
         }
+        if (provider == AiProvider.OPENROUTER && webSearchEnabled) {
+            val searchParameters = JSONObject()
+                .put("engine", "auto")
+                .put("max_results", 5)
+                .put("max_total_results", 10)
+                .put("search_context_size", "medium")
+                .put("max_uses", 2)
+            body.put("tools", JSONArray().put(JSONObject()
+                .put("type", "openrouter:web_search")
+                .put("parameters", searchParameters)))
+            body.put("tool_choice", if (forceWebSearch) "required" else "auto")
+        } else if (provider == AiProvider.GROQ && webSearchEnabled && forceWebSearch) {
+            // Groq Browser Search is available only on the GPT-OSS model family and uses non-streaming responses.
+            body.remove("max_tokens")
+            body.put("max_completion_tokens", responseOutputTokenLimit(mode))
+                .put("stream", false)
+                .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
+                .put("tool_choice", "required")
+        }
         val endpoint = if (provider == AiProvider.GROQ)
             "https://api.groq.com/openai/v1/chat/completions"
         else "https://openrouter.ai/api/v1/chat/completions"
@@ -461,6 +529,53 @@ class AiProviderClient {
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (provider == AiProvider.OPENROUTER) builder.header("X-Title", "Tein AI")
         return builder.build()
+    }
+
+    private fun compatibleContentText(content: Any?): String = when (content) {
+        is String -> content
+        is JSONArray -> buildString {
+            for (i in 0 until content.length()) append(content.optJSONObject(i)?.optString("text").orEmpty())
+        }
+        else -> ""
+    }
+
+    private fun collectSourceReferences(
+        value: Any?,
+        sources: LinkedHashMap<String, String>,
+        depth: Int = 0
+    ) {
+        if (depth > 9) return
+        when (value) {
+            is JSONObject -> {
+                val url = value.optString("url").ifBlank { value.optString("uri") }.trim()
+                if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                    val title = value.optString("title").ifBlank { url.substringAfter("://").substringBefore("/") }
+                        .replace(Regex("[\\r\\n\\t]+"), " ").take(120)
+                    sources.putIfAbsent(url, title)
+                }
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val child = value.opt(keys.next())
+                    if (child is JSONObject || child is JSONArray) collectSourceReferences(child, sources, depth + 1)
+                }
+            }
+            is JSONArray -> for (i in 0 until value.length()) {
+                val child = value.opt(i)
+                if (child is JSONObject || child is JSONArray) collectSourceReferences(child, sources, depth + 1)
+            }
+        }
+    }
+
+    private fun formatSourceReferences(sources: LinkedHashMap<String, String>): String {
+        if (sources.isEmpty()) return ""
+        return buildString {
+            append("\\n\\n**Sumber:**")
+            sources.entries.take(8).forEach { (url, title) ->
+                val safeTitle = title.replace("]", "").ifBlank { "Sumber web" }
+                val safeUrl = url.replace(" ", "%20").replace(")", "%29")
+                append("\\n- [").append(safeTitle).append("](").append(safeUrl).append(")")
+            }
+        }
     }
 
     private fun parseGeminiDelta(payload: String): String {
