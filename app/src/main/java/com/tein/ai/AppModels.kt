@@ -164,3 +164,33 @@ internal fun normalizeChatFontScale(value: Float): Float =
 
 internal fun effectiveRequestMode(selectedMode: ResponseMode, thinkingEnabled: Boolean): ResponseMode =
     if (thinkingEnabled) ResponseMode.DEEP else selectedMode
+
+/** Provider/model combinations that expose a native server-side web search tool. */
+internal fun supportsWebSearch(provider: AiProvider, model: String): Boolean {
+    val id = model.trim()
+    if (id.isBlank()) return false
+    return when (provider) {
+        AiProvider.GEMINI -> id.startsWith("gemini-", ignoreCase = true)
+        AiProvider.OPENAI -> id.startsWith("gpt-", ignoreCase = true)
+        AiProvider.OPENROUTER -> true // OpenRouter validates tool support on the selected model endpoint.
+        AiProvider.GROQ -> id in setOf(
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-safeguard-20b"
+        )
+    }
+}
+
+/** Detect explicit search requests and questions whose answers are time-sensitive. */
+internal fun shouldUseWebSearch(prompt: String): Boolean {
+    val normalized = prompt.lowercase().replace(Regex("\\s+"), " ")
+    val triggers = listOf(
+        "search", "searching", "browse", "browsing", "web search", "internet",
+        "cari", "carikan", "cari di web", "cari di internet", "telusuri", "penelusuran",
+        "terbaru", "terkini", "saat ini", "hari ini", "sekarang", "minggu ini", "bulan ini",
+        "latest", "recent", "current", "currently", "today", "right now", "this week", "this month",
+        "berita", "news", "harga", "kurs", "nilai tukar", "jadwal", "skor", "klasemen",
+        "cuaca", "versi baru", "versi terbaru", "rilis terbaru", "update terbaru"
+    )
+    return triggers.any(normalized::contains)
+}
