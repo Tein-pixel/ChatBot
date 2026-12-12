@@ -137,10 +137,15 @@ class AiProviderClient {
                             val zeroPriced = (pricing.optString("prompt").toDoubleOrNull() ?: -1.0) == 0.0 &&
                                 (pricing.optString("completion").toDoubleOrNull() ?: -1.0) == 0.0
                             val freeVariant = id.endsWith(":free") && zeroPriced
-                            // DeepSeek V4.1 Flash 1017 no longer has a :free route.
-                            // Keep its current paid slug selectable, but label it as paid
-                            // in Settings. It is deliberately excluded from Auto Fallback.
-                            val requestedPaidModel = id == "deepseek/deepseek-v4.1-flash-1017"
+                            // Paid models are intentionally curated: only selectable after
+                            // the live API confirms the exact active model ID and chat modality.
+                            // These are not eligible for the free-only Auto Fallback list.
+                            val requestedPaidModel = id in setOf(
+                                "deepseek/deepseek-v4.1-flash-1017",
+                                "nousresearch/hermes-4-405b",
+                                "thedrummer/skyfall-36b-v2",
+                                "meta-llama/llama-3.3-70b-instruct"
+                            )
                             val nonChat = listOf(
                                 "embed", "rerank", "decider", "toolcall", "transcribe", "tts",
                                 "audio", "realtime", "moderation", "image-generation"

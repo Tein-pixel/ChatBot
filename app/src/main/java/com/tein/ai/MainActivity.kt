@@ -1264,7 +1264,7 @@ private fun ManageApiPage(
     val providerHint = when (provider) {
         AiProvider.GEMINI -> "Free Tier: Gemini 3.8/3.6/3.5 Flash, Flash-Lite dan Gemini 3 Flash Preview. Hanya model yang masih tersedia pada API key ini yang ditampilkan."
         AiProvider.GROQ -> "API BERBAYAR: GPT-OSS dikenai tarif per token. Provider ini tidak dipakai Auto Fallback gratis."
-        AiProvider.OPENROUTER -> "Katalog live menampilkan model :free yang tervalidasi serta DeepSeek V4.1 Flash berbayar dengan label biaya. Auto Fallback tetap gratis."
+        AiProvider.OPENROUTER -> "Katalog live memuat model gratis tervalidasi serta pilihan berbayar terkurasi. Model berbayar tidak dipakai Auto Fallback."
         AiProvider.OPENAI -> "API BERBAYAR: tagihan OpenAI API terpisah dari ChatGPT. Paket ChatGPT Free tidak mendapat kredit API otomatis."
     }
 
@@ -1513,7 +1513,7 @@ private fun ManageApiPage(
                 }
                 Text(
                     when (provider) {
-                        AiProvider.OPENROUTER -> "Model gratis berasal dari katalog live; DeepSeek V4.1 Flash tersedia sebagai opsi berbayar. openrouter/free tetap menjadi opsi gratis."
+                        AiProvider.OPENROUTER -> "Model gratis dan model berbayar yang dikurasi diambil dari katalog live. Periksa tarif OpenRouter sebelum memakai model berbayar."
                         AiProvider.GEMINI -> "Urutan mengutamakan Flash terbaru yang memiliki Free Tier. Kuota tetap ditentukan Google."
                         AiProvider.GROQ -> "Model yang ditemukan pada akun Groq ditampilkan, tetapi tarifnya mengikuti harga API Groq."
                         AiProvider.OPENAI -> "Model GPT diambil dari API key. Semua penggunaan API ditagihkan terpisah dari ChatGPT."
