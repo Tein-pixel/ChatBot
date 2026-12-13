@@ -82,7 +82,8 @@ enum class AiProvider(
         "gpt-6.2-sol",
         "gpt-6.1-terra",
         "gpt-6-luna"
-    ), false);
+    ), false),
+    NANOGPT("nanogpt", "Nano-GPT", "", emptyList(), false);
 
     val freeFallbackAllowed: Boolean get() = freeTierAvailable
 
@@ -181,6 +182,20 @@ internal fun isOpenRouterTextChatModel(
     inputModalities.any { it.equals("text", ignoreCase = true) } &&
     outputModalities.any { it.equals("text", ignoreCase = true) }
 
+/** Exclude model listings that explicitly advertise unsafe bypass/adult variants. */
+internal fun isNanoGptCatalogueModelAllowed(
+    modelId: String,
+    displayName: String = "",
+    description: String = ""
+): Boolean {
+    val searchable = "$modelId $displayName $description".lowercase()
+    val excludedMarkers = listOf(
+        "abliterated", "uncensored", "unfiltered", "jailbreak",
+        "nsfw", "porn", "hentai", "erotic", "sexual content"
+    )
+    return modelId.isNotBlank() && excludedMarkers.none { searchable.contains(it) }
+}
+
 /** Chat-capable OpenAI model families exposed by the account's /v1/models endpoint. */
 internal fun isOpenAiChatModelId(modelId: String): Boolean {
     val id = modelId.trim().lowercase()
@@ -207,6 +222,7 @@ internal fun supportsWebSearch(provider: AiProvider, model: String): Boolean {
             "openai/gpt-oss-120b",
             "openai/gpt-oss-safeguard-20b"
         )
+        AiProvider.NANOGPT -> false
     }
 }
 

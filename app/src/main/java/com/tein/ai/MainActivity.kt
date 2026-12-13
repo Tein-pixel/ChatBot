@@ -1155,6 +1155,7 @@ private fun ComposerAttachmentMenu(
                     "Pencarian otomatis saat diminta atau informasi terbaru dibutuhkan. Kuota/biaya mengikuti provider."
                 state.provider == AiProvider.GROQ ->
                     "Model Groq ini belum mendukung Browser Search. Pilih openai/gpt-oss-20b atau openai/gpt-oss-120b."
+                state.provider == AiProvider.NANOGPT -> "Nano-GPT Web Search belum diintegrasikan di Tein AI."
                 else -> "Model ini belum mendukung Web Search. Pilih model Gemini, GPT, atau OpenRouter yang mendukung tool."
             },
             color = SubText,
@@ -1306,6 +1307,7 @@ private fun ManageApiPage(
         AiProvider.GROQ -> "Model chat aktif yang tersedia untuk API key ini ditampilkan. Tarif dan kuota mengikuti akun Groq."
         AiProvider.OPENROUTER -> "Semua model chat teks aktif dari katalog live ditampilkan. Varian :free gratis dengan batas provider; cek harga dan akses model lainnya."
         AiProvider.OPENAI -> "Model chat yang didukung dan tersedia untuk API key ini ditampilkan. Tagihan API terpisah dari paket ChatGPT."
+        AiProvider.NANOGPT -> "Hanya model yang termasuk kuota Nano-GPT Pro ditampilkan. Perlu Pro aktif dan API key Billing mode: Subscription only untuk mencegah request yang tidak tercakup memakai saldo."
     }
 
     Scaffold(
@@ -1561,6 +1563,8 @@ private fun ManageApiPage(
                                                 Text("API GEMINI · kuota dan tarif mengikuti akun", color = Color(0xFFFFC078), fontSize = 9.sp)
                                             provider == AiProvider.GROQ || provider == AiProvider.OPENAI ->
                                                 Text("API · tarif mengikuti akun provider", color = Color(0xFFFFC078), fontSize = 9.sp)
+                                            provider == AiProvider.NANOGPT ->
+                                                Text("PRO INCLUDED · kuota langganan, bukan gratis akun Free", color = Color(0xFFB7C9F5), fontSize = 9.sp)
                                         }
                                     }
                                 },
@@ -1575,6 +1579,7 @@ private fun ManageApiPage(
                         AiProvider.GEMINI -> "Semua model yang mendukung generateContent dan tersedia untuk API key ditampilkan. Kuota serta tarif dapat berbeda menurut model dan akun Google."
                         AiProvider.GROQ -> "Model yang ditemukan pada akun Groq ditampilkan, tetapi tarifnya mengikuti harga API Groq."
                         AiProvider.OPENAI -> "Model GPT diambil dari API key. Semua penggunaan API ditagihkan terpisah dari ChatGPT."
+                        AiProvider.NANOGPT -> "Hanya model dalam daftar Subscription Included yang muncul. Perlu Nano-GPT Pro aktif. Set API key ke Billing mode: Subscription only agar request yang tidak tercakup ditolak, bukan memakai saldo."
                     },
                     color = SubText, fontSize = 10.sp, lineHeight = 15.sp
                 )
@@ -1678,7 +1683,7 @@ private fun SettingsPage(
                 ) { activeSection = "privacy" }
             }
             Text(
-                "Tein AI · 3.3.5 · com.tein.ai",
+                "Tein AI · 3.3.6 · com.tein.ai",
                 color = SubText, fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1854,7 +1859,7 @@ private fun SettingsPage(
             title = { Text("Tentang Tein AI", color = MainText, fontSize = 17.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tein AI 3.2.2", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tein AI 3.3.6", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Native Android · Kotlin · Jetpack Compose", color = SubText, fontSize = 11.sp)
                     Text("Package: com.tein.ai", color = SubText, fontSize = 11.sp)
                 }

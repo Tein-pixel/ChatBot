@@ -75,6 +75,11 @@ class AiProviderClient {
                 .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()
+            AiProvider.NANOGPT -> Request.Builder()
+                .url("https://api.nano-gpt.com/api/subscription/v1/models?detailed=true")
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
         }
 
         client.newCall(request).execute().use { response ->
@@ -153,6 +158,21 @@ class AiProviderClient {
                         }
                     }
                 }
+                AiProvider.NANOGPT -> {
+                    // The endpoint is subscription-only and returns text-chat model IDs.
+                    // Ignore paused entries and filter descriptors that explicitly advertise restricted variants.
+                    val items = root.optJSONArray("data") ?: JSONArray()
+                    buildList {
+                        for (i in 0 until items.length()) {
+                            val item = items.optJSONObject(i) ?: continue
+                            val id = item.optString("id").trim()
+                            val available = !item.has("available") || item.optBoolean("available", true)
+                            val name = item.optString("name")
+                            val description = item.optString("description")
+                            if (available && isNanoGptCatalogueModelAllowed(id, name, description)) add(id)
+                        }
+                    }
+                }
             }
             when (provider) {
                 AiProvider.OPENROUTER -> {
@@ -178,6 +198,7 @@ class AiProviderClient {
                     val preferred = provider.models.filter { it in models }
                     (preferred + models.filterNot { it in preferred }.sorted()).distinct()
                 }
+                AiProvider.NANOGPT -> models.distinct()
             }
         }
     }
@@ -216,7 +237,7 @@ class AiProviderClient {
         val request = when (provider) {
             AiProvider.GEMINI -> geminiRequest(apiKey, model, messages, system, mode, searchAvailable)
             AiProvider.OPENAI -> openAiRequest(apiKey, model, messages, system, mode, searchAvailable, forceSearch)
-            AiProvider.GROQ, AiProvider.OPENROUTER ->
+            AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.NANOGPT ->
                 compatibleRequest(provider, apiKey, model, messages, system, mode, searchAvailable, forceSearch)
         }
 
@@ -297,7 +318,7 @@ class AiProviderClient {
                             geminiCompleted = true
                         }
                     }
-                    AiProvider.GROQ, AiProvider.OPENROUTER -> {
+                    AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.NANOGPT -> {
                         val choice = eventJson.optJSONArray("choices")?.optJSONObject(0)
                         val reasonValue = choice?.opt("finish_reason")
                         val reason = if (reasonValue == null || reasonValue == JSONObject.NULL) "" else reasonValue.toString()
@@ -339,7 +360,7 @@ class AiProviderClient {
                 val delta = when (provider) {
                     AiProvider.GEMINI -> parseGeminiDelta(payload)
                     AiProvider.OPENAI -> parseOpenAiDelta(payload)
-                    AiProvider.GROQ, AiProvider.OPENROUTER -> parseCompatibleDelta(payload)
+                    AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.NANOGPT -> parseCompatibleDelta(payload)
                 }
                 if (delta.isNotEmpty()) { output.append(delta); onDelta(delta) }
                 if (outputLimitReached) throw OutputLimitException()
@@ -349,8 +370,8 @@ class AiProviderClient {
                     408, "", "Koneksi OpenAI terputus sebelum respons selesai.")
                 AiProvider.GEMINI -> if (!geminiCompleted) throw ProviderApiException(
                     408, "", "Stream Gemini terputus sebelum mengirim penanda penyelesaian.")
-                AiProvider.GROQ, AiProvider.OPENROUTER -> if (!compatibleDone) throw ProviderApiException(
-                    408, "", "Stream ${provider.label} terputus sebelum penanda [DONE].")
+                AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.NANOGPT -> if (!compatibleDone) throw ProviderApiException(
+                    408, "", "Stream provider terputus sebelum penanda [DONE].")
             }
             if (output.isBlank()) throw IOException("Model tidak mengirim teks. Coba model lain atau cek pengaturan API.")
             val citationBlock = formatSourceReferences(sources)
@@ -508,9 +529,12 @@ class AiProviderClient {
                 .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
                 .put("tool_choice", "required")
         }
-        val endpoint = if (provider == AiProvider.GROQ)
-            "https://api.groq.com/openai/v1/chat/completions"
-        else "https://openrouter.ai/api/v1/chat/completions"
+        val endpoint = when (provider) {
+            AiProvider.GROQ -> "https://api.groq.com/openai/v1/chat/completions"
+            AiProvider.OPENROUTER -> "https://openrouter.ai/api/v1/chat/completions"
+            AiProvider.NANOGPT -> "https://api.nano-gpt.com/api/subscription/v1/chat/completions"
+            else -> throw IllegalArgumentException("Provider kompatibel tidak didukung.")
+        }
         val builder = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")
             .header("Content-Type", "application/json")
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))

@@ -1,5 +1,31 @@
 # Changelog
 
+## [3.3.6] — 2026-12-13
+
+**Status:** integrasi provider Nano-GPT Subscription API  
+**versionCode:** 19  
+**Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
+
+### Ditambahkan
+- Provider Nano-GPT pada menu Kelola API & Model dengan penyimpanan API key terenkripsi yang sudah digunakan provider lain.
+- Katalog dinamis dari `GET /api/subscription/v1/models?detailed=true`; hanya model subscription yang tersedia ditampilkan.
+- Streaming chat OpenAI-compatible melalui `POST /api/subscription/v1/chat/completions`.
+- Auto-refresh katalog ketika Nano-GPT dipilih, saat aplikasi dibuka dengan key tersimpan, dan setelah key baru disimpan.
+- Model aktif otomatis disesuaikan ke ID pertama yang masih tercakup bila model tersimpan tidak lagi ada di daftar subscription.
+- Guard pengiriman agar model Nano-GPT di luar katalog subscription yang dimuat tidak dapat dipanggil.
+
+### Batas akses dan biaya
+- Label provider menggunakan **PRO INCLUDED**, bukan GRATIS untuk akun Nano-GPT Free.
+- Pemakaian memerlukan Nano-GPT Pro aktif dan kuota subscription yang masih tersedia.
+- Pengguna perlu mengatur API key ke **Billing mode: Subscription only** pada Nano-GPT. Aplikasi tidak dapat mengubah pengaturan billing akun dari jarak jauh.
+- Nano-GPT tidak dimasukkan ke Auto Fallback gratis dan Web Search belum diintegrasikan pada provider ini.
+- Katalog menyaring model yang secara eksplisit menandai bypass/uncensored/NSFW; ID model lainnya mengikuti daftar resmi subscription Nano-GPT.
+
+### Validasi
+- Ditambahkan unit test untuk penyaringan katalog Nano-GPT dan pembatasan Auto Fallback/Web Search.
+- API key tidak ditulis ke source code, changelog, atau repository.
+- Build dan tes harus lulus pada GitHub Actions sebelum APK dinyatakan siap.
+
 ## [3.3.5] — 2026-12-13
 
 **Status:** katalog model live dan persistensi model fallback  

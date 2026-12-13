@@ -175,6 +175,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
+    init {
+        val savedState = _state.value
+        if (savedState.provider == AiProvider.NANOGPT && savedState.hasApiKey) {
+            refreshModels(AiProvider.NANOGPT, "")
+        }
+    }
+
     private fun initialState(): ChatUiState {
         // Keep persisted conversations in history, but always start a fresh,
         // empty composer when the app/process is opened again.
@@ -302,6 +309,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             availableModels = provider.models, availableModelsProvider = provider, modelListError = "",
             fallbackNotice = ""
         )
+        if (provider == AiProvider.NANOGPT && secrets.has(provider)) {
+            refreshModels(provider, "")
+        }
     }
 
     fun setModel(value: String) {
@@ -413,11 +423,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     provider.models
                 }
+                val selectedModel = if (
+                    provider == AiProvider.NANOGPT &&
+                    _state.value.provider == AiProvider.NANOGPT &&
+                    models.isNotEmpty() &&
+                    _state.value.model !in models
+                ) models.first() else _state.value.model
+                if (provider == AiProvider.NANOGPT && selectedModel != _state.value.model) {
+                    local.setModel(selectedModel)
+                }
                 _state.value = _state.value.copy(
+                    model = selectedModel,
                     availableModels = models.ifEmpty { retainedModels.ifEmpty { provider.models } },
                     availableModelsProvider = provider,
                     isLoadingModels = false,
-                    modelListError = if (models.isEmpty()) "Provider belum mengembalikan model chat yang cocok; daftar terakhir dipertahankan. ID model manual tetap tersedia." else ""
+                    modelListError = if (models.isEmpty()) "Belum ada model subscription yang cocok; periksa akun Pro dan daftar model di Nano-GPT." else ""
                 )
             } catch (e: Exception) {
                 if (requestGeneration != modelRefreshGeneration) return@launch
@@ -435,12 +455,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveApiKey(value: String) {
-        secrets.save(_state.value.provider, value)
+        val provider = _state.value.provider
+        secrets.save(provider, value)
         _state.value = _state.value.copy(
-            hasApiKey = secrets.has(_state.value.provider),
+            hasApiKey = secrets.has(provider),
             configuredProviders = AiProvider.entries.filter { secrets.has(it) }.toSet(),
             error = ""
         )
+        if (provider == AiProvider.NANOGPT && value.isNotBlank()) {
+            refreshModels(provider, "")
+        }
     }
 
     fun addAttachment(uri: Uri) {
@@ -551,6 +575,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val text = rawText.trimEnd()
         val current = _state.value
         if (current.isStreaming || (text.isBlank() && current.pendingAttachments.isEmpty())) return false
+        if (current.provider == AiProvider.NANOGPT &&
+            (current.availableModelsProvider != AiProvider.NANOGPT ||
+                current.availableModels.isEmpty() ||
+                current.model !in current.availableModels)
+        ) {
+            _state.value = current.copy(
+                error = "Perbarui katalog Nano-GPT terlebih dahulu. Hanya model yang masuk kuota Pro yang dapat dipilih."
+            )
+            return false
+        }
 
         val primaryKey = secrets.read(current.provider).orEmpty()
         val fallbackTargets = if (current.autoFallbackEnabled) {

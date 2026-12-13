@@ -55,6 +55,21 @@ class ReliabilityLogicTest {
     }
 
     @Test
+    fun nanoGptCatalogFiltersModelDescriptorsMarkedUncensoredOrAdult() {
+        assertTrue(isNanoGptCatalogueModelAllowed("z-ai/glm-5.3", "GLM 5.3", "Open-source text model"))
+        assertFalse(isNanoGptCatalogueModelAllowed("vendor/model-uncensored"))
+        assertFalse(isNanoGptCatalogueModelAllowed("vendor/model-abliterated", "Abliterated model"))
+        assertFalse(isNanoGptCatalogueModelAllowed("vendor/regular", "Regular model", "Designed for NSFW content"))
+        assertFalse(isNanoGptCatalogueModelAllowed("", "Missing model"))
+    }
+
+    @Test
+    fun nanoGptIsNotIncludedInFreeFallbackOrWebSearch() {
+        assertFalse(AiProvider.NANOGPT.freeFallbackAllowed)
+        assertFalse(supportsWebSearch(AiProvider.NANOGPT, "z-ai/glm-5.3"))
+    }
+
+    @Test
     fun openAiCatalogIncludesReasoningAndCodexChatFamilies() {
         assertTrue(isOpenAiChatModelId("gpt-5"))
         assertTrue(isOpenAiChatModelId("o3-mini"))

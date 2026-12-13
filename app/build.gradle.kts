@@ -13,8 +13,8 @@ android {
         applicationId = "com.tein.ai"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "3.3.5"
+        versionCode = 19
+        versionName = "3.3.6"
     }
 
     buildFeatures { compose = true }
