@@ -1,4 +1,4 @@
-# Auto Fallback — Tein AI 3.3.1
+# Auto Fallback — Tein AI 3.3.5
 
 Auto Fallback mencoba rute model cadangan yang sudah dikonfigurasi ketika request utama mengalami kegagalan yang memenuhi syarat. Fitur ini dibatasi pada rute yang ditandai sebagai Free Tier di aplikasi. Auto Fallback **tidak** otomatis beralih ke model Groq/OpenAI berbayar atau model OpenRouter berbayar.
 
@@ -50,6 +50,10 @@ Jika model utama sudah mengirim sebagian teks sebelum gagal:
 3. Model cadangan diminta melanjutkan dari bagian terakhir tanpa mengulang bagian yang sudah selesai.
 
 Model cadangan dapat menghasilkan gaya, format, atau kualitas yang berbeda. Aplikasi tidak dapat menjamin kesinambungan sempurna, ketersediaan provider, kecepatan, atau hasil akhir.
+
+## Model terakhir yang berhasil
+
+Ketika Auto Fallback berhasil menyelesaikan jawaban melalui model cadangan, Tein AI menyimpan provider/model tersebut sebagai model aktif. Pesan berikutnya langsung dimulai dari model yang berhasil sehingga aplikasi tidak mengulang rute utama yang baru saja gagal. Jika pengguna mengganti provider atau model secara manual, pilihan baru itu menjadi prioritas.
 
 ## Biaya, kuota, dan kredensial
 

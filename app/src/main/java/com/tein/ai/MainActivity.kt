@@ -825,7 +825,7 @@ private fun MessageRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(9.dp))
-                        Text(if (thinkingActive) "Sedang menganalisis…" else "Menyiapkan jawaban…", color = SubText, fontSize = 13.sp)
+                        Text(if (thinkingActive) "Berpikir…" else "Menjawab…", color = SubText, fontSize = 13.sp)
                     }
                 } else {
                     Column(Modifier.fillMaxWidth()) {
@@ -1286,19 +1286,26 @@ private fun ManageApiPage(
     var provider by remember { mutableStateOf(state.provider) }
     var key by remember(state.provider) { mutableStateOf("") }
     var model by remember(state.provider, state.model) { mutableStateOf(state.model) }
+    var modelSearch by remember(provider) { mutableStateOf("") }
     var prompt by remember { mutableStateOf(state.systemPrompt) }
     var showKey by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
-    val modelOptions = if (state.availableModelsProvider == provider) {
+    val allModelOptions = if (state.availableModelsProvider == provider) {
         state.availableModels
     } else provider.models
+    val modelOptions = allModelOptions.filter { isSafeModelCatalogEntry(it) }
+    val filteredModelOptions = if (modelSearch.isBlank()) {
+        modelOptions
+    } else {
+        modelOptions.filter { it.contains(modelSearch.trim(), ignoreCase = true) }
+    }
 
     val providerHint = when (provider) {
-        AiProvider.GEMINI -> "Free Tier: Gemini 3.8/3.6/3.5 Flash, Flash-Lite dan Gemini 3 Flash Preview. Hanya model yang masih tersedia pada API key ini yang ditampilkan."
-        AiProvider.GROQ -> "API BERBAYAR: GPT-OSS dikenai tarif per token. Provider ini tidak dipakai Auto Fallback gratis."
-        AiProvider.OPENROUTER -> "Katalog live memuat model gratis tervalidasi serta pilihan berbayar terkurasi. Model berbayar tidak dipakai Auto Fallback."
-        AiProvider.OPENAI -> "API BERBAYAR: tagihan OpenAI API terpisah dari ChatGPT. Paket ChatGPT Free tidak mendapat kredit API otomatis."
+        AiProvider.GEMINI -> "Semua model generateContent yang tersedia untuk API key ini ditampilkan. Kuota dan tarif mengikuti model serta akun Google."
+        AiProvider.GROQ -> "Model chat aktif yang tersedia untuk API key ini ditampilkan. Tarif dan kuota mengikuti akun Groq."
+        AiProvider.OPENROUTER -> "Semua model chat teks aktif dari katalog live ditampilkan. Varian :free gratis dengan batas provider; cek harga dan akses model lainnya."
+        AiProvider.OPENAI -> "Model chat yang didukung dan tersedia untuk API key ini ditampilkan. Tagihan API terpisah dari paket ChatGPT."
     }
 
     Scaffold(
@@ -1500,7 +1507,7 @@ private fun ManageApiPage(
                 }
                 if (modelOptions.isEmpty()) {
                     Text(
-                        "Katalog belum memuat model. Periksa API Key/koneksi lalu tekan Perbarui; aplikasi tidak akan menampilkan daftar lama yang belum tervalidasi.",
+                        "Katalog belum memuat model. Periksa API Key/koneksi lalu tekan Perbarui atau masukkan ID model secara manual.",
                         color = SubText, fontSize = 10.sp, lineHeight = 14.sp
                     )
                 }
@@ -1521,7 +1528,25 @@ private fun ManageApiPage(
                         )
                     )
                     DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }, containerColor = PanelRaised) {
-                        modelOptions.forEach { item ->
+                        OutlinedTextField(
+                            value = modelSearch,
+                            onValueChange = { modelSearch = it },
+                            modifier = Modifier.width(280.dp).padding(horizontal = 9.dp, vertical = 6.dp),
+                            placeholder = { Text("Cari model…", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MainText, unfocusedTextColor = MainText,
+                                focusedBorderColor = Accent, unfocusedBorderColor = Hairline
+                            )
+                        )
+                        if (filteredModelOptions.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Model tidak ditemukan", color = SubText, fontSize = 12.sp) },
+                                onClick = {}
+                            )
+                        }
+                        filteredModelOptions.forEach { item ->
                             DropdownMenuItem(
                                 text = {
                                     Column {
@@ -1531,23 +1556,23 @@ private fun ManageApiPage(
                                                 (item.endsWith(":free") || item == "openrouter/free") ->
                                                 Text("GRATIS · dibatasi provider", color = Color(0xFF9DD6A7), fontSize = 9.sp)
                                             provider == AiProvider.OPENROUTER ->
-                                                Text("API BERBAYAR · tarif mengikuti OpenRouter", color = Color(0xFFFFC078), fontSize = 9.sp)
+                                                Text("TARIF OPENROUTER · cek harga/akses model", color = Color(0xFFFFC078), fontSize = 9.sp)
                                             provider == AiProvider.GEMINI ->
-                                                Text("FREE TIER · kuota akun berlaku", color = Color(0xFF9DD6A7), fontSize = 9.sp)
+                                                Text("API GEMINI · kuota dan tarif mengikuti akun", color = Color(0xFFFFC078), fontSize = 9.sp)
                                             provider == AiProvider.GROQ || provider == AiProvider.OPENAI ->
-                                                Text("API BERBAYAR", color = Color(0xFFFFC078), fontSize = 9.sp)
+                                                Text("API · tarif mengikuti akun provider", color = Color(0xFFFFC078), fontSize = 9.sp)
                                         }
                                     }
                                 },
-                                onClick = { model = item; modelMenu = false }
+                                onClick = { model = item; modelMenu = false; modelSearch = "" }
                             )
                         }
                     }
                 }
                 Text(
                     when (provider) {
-                        AiProvider.OPENROUTER -> "Model gratis dan model berbayar yang dikurasi diambil dari katalog live. Periksa tarif OpenRouter sebelum memakai model berbayar."
-                        AiProvider.GEMINI -> "Urutan mengutamakan Flash terbaru yang memiliki Free Tier. Kuota tetap ditentukan Google."
+                        AiProvider.OPENROUTER -> "Semua model chat teks yang sedang tersedia ditampilkan. Varian :free memiliki batas penggunaan; model lainnya dapat gratis atau berbayar sesuai halaman harga OpenRouter."
+                        AiProvider.GEMINI -> "Semua model yang mendukung generateContent dan tersedia untuk API key ditampilkan. Kuota serta tarif dapat berbeda menurut model dan akun Google."
                         AiProvider.GROQ -> "Model yang ditemukan pada akun Groq ditampilkan, tetapi tarifnya mengikuti harga API Groq."
                         AiProvider.OPENAI -> "Model GPT diambil dari API key. Semua penggunaan API ditagihkan terpisah dari ChatGPT."
                     },
@@ -1653,7 +1678,7 @@ private fun SettingsPage(
                 ) { activeSection = "privacy" }
             }
             Text(
-                "Tein AI · 3.3.4 · com.tein.ai",
+                "Tein AI · 3.3.5 · com.tein.ai",
                 color = SubText, fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center

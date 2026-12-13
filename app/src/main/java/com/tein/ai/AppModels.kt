@@ -165,6 +165,35 @@ internal fun normalizeChatFontScale(value: Float): Float =
 internal fun effectiveRequestMode(selectedMode: ResponseMode, thinkingEnabled: Boolean): ResponseMode =
     if (thinkingEnabled) ResponseMode.DEEP else selectedMode
 
+/** Keep entries suitable for the supported model catalogue. */
+internal fun isSafeModelCatalogEntry(modelId: String): Boolean {
+    val id = modelId.trim().lowercase()
+    val excludedMarkers = listOf("abliterated", "uncensored", "unfiltered", "jailbreak")
+    return id.isNotBlank() && excludedMarkers.none { id.contains(it) }
+}
+
+/** OpenRouter is queried for chat-completions endpoints; retain text-in/text-out models. */
+internal fun isOpenRouterTextChatModel(
+    modelId: String,
+    inputModalities: List<String>,
+    outputModalities: List<String>
+): Boolean = isSafeModelCatalogEntry(modelId) &&
+    inputModalities.any { it.equals("text", ignoreCase = true) } &&
+    outputModalities.any { it.equals("text", ignoreCase = true) }
+
+/** Chat-capable OpenAI model families exposed by the account's /v1/models endpoint. */
+internal fun isOpenAiChatModelId(modelId: String): Boolean {
+    val id = modelId.trim().lowercase()
+    val nonChatMarkers = listOf("audio", "realtime", "transcribe", "tts", "embedding", "moderation", "image")
+    val chatFamily = id.startsWith("gpt-") ||
+        id.startsWith("o1") ||
+        id.startsWith("o3") ||
+        id.startsWith("o4") ||
+        id.startsWith("codex-") ||
+        id.startsWith("chatgpt-")
+    return isSafeModelCatalogEntry(id) && chatFamily && nonChatMarkers.none { id.contains(it) }
+}
+
 /** Provider/model combinations that expose a native server-side web search tool. */
 internal fun supportsWebSearch(provider: AiProvider, model: String): Boolean {
     val id = model.trim()

@@ -85,9 +85,9 @@ class AiProviderClient {
             val root = JSONObject(response.body?.string().orEmpty())
             val models = when (provider) {
                 AiProvider.GEMINI -> {
-                    // Published Gemini API Free Tier chat model IDs. The account endpoint
-                    // separately confirms which are still available for this API key.
-                    val freeTierIds = AiProvider.GEMINI.models.toSet()
+                    // Show every model this API key can use for text generation.
+                    // Pricing/quota is model- and account-dependent; don't hide new IDs
+                    // behind the app's older built-in catalogue.
                     val items = root.optJSONArray("models") ?: JSONArray()
                     buildList {
                         for (i in 0 until items.length()) {
@@ -97,7 +97,7 @@ class AiProviderClient {
                                 methods.optString(it) == "generateContent"
                             }
                             val id = item.optString("name").removePrefix("models/")
-                            if (canGenerate && id in freeTierIds) add(id)
+                            if (canGenerate && id.isNotBlank()) add(id)
                         }
                     }
                 }
@@ -127,31 +127,15 @@ class AiProviderClient {
                     buildList {
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
-                            val id = item.optString("id")
-                            val pricing = item.optJSONObject("pricing") ?: JSONObject()
+                            val id = item.optString("id").trim()
                             val architecture = item.optJSONObject("architecture") ?: JSONObject()
                             val input = architecture.optJSONArray("input_modalities") ?: JSONArray()
                             val output = architecture.optJSONArray("output_modalities") ?: JSONArray()
-                            val acceptsText = (0 until input.length()).any { input.optString(it) == "text" }
-                            val returnsText = (0 until output.length()).any { output.optString(it) == "text" }
-                            val zeroPriced = (pricing.optString("prompt").toDoubleOrNull() ?: -1.0) == 0.0 &&
-                                (pricing.optString("completion").toDoubleOrNull() ?: -1.0) == 0.0
-                            val freeVariant = id.endsWith(":free") && zeroPriced
-                            // Paid models are intentionally curated: only selectable after
-                            // the live API confirms the exact active model ID and chat modality.
-                            // These are not eligible for the free-only Auto Fallback list.
-                            val requestedPaidModel = id in setOf(
-                                "deepseek/deepseek-v4.1-flash-1017",
-                                "nousresearch/hermes-4-405b",
-                                "thedrummer/skyfall-36b-v2",
-                                "meta-llama/llama-3.3-70b-instruct"
-                            )
-                            val nonChat = listOf(
-                                "embed", "rerank", "decider", "toolcall", "transcribe", "tts",
-                                "audio", "realtime", "moderation", "image-generation"
-                            ).any { id.contains(it, ignoreCase = true) }
-                            if (id.isNotBlank() && (freeVariant || requestedPaidModel) &&
-                                acceptsText && returnsText && !nonChat) add(id)
+                            val inputModalities = (0 until input.length()).map { input.optString(it) }
+                            val outputModalities = (0 until output.length()).map { output.optString(it) }
+                            // The request URL already filters to chat-completions endpoints.
+                            // Include all text-in/text-out models: free, paid, and newly published.
+                            if (isOpenRouterTextChatModel(id, inputModalities, outputModalities)) add(id)
                         }
                         add("openrouter/free")
                     }
@@ -165,7 +149,7 @@ class AiProviderClient {
                                 "audio", "realtime", "transcribe", "tts",
                                 "embedding", "moderation", "image"
                             ).any { id.contains(it, ignoreCase = true) }
-                            if (id.startsWith("gpt-", ignoreCase = true) && !nonChat) add(id)
+                            if (isOpenAiChatModelId(id) && !nonChat) add(id)
                         }
                     }
                 }
@@ -182,7 +166,10 @@ class AiProviderClient {
                     )
                     ordered + "openrouter/free"
                 }
-                AiProvider.GEMINI -> provider.models.filter { it in models }.distinct()
+                AiProvider.GEMINI -> {
+                    val preferred = provider.models.filter { it in models }
+                    (preferred + models.filterNot { it in preferred }.sorted()).distinct()
+                }
                 AiProvider.OPENAI -> {
                     val preferred = provider.models.filter { it in models }
                     (preferred + models.filterNot { it in preferred }.sortedDescending()).distinct()

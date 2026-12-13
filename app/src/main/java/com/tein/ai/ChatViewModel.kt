@@ -168,6 +168,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // Stream callbacks run on Dispatchers.IO while UI actions run on Main.
     private val activeChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val invalidatedChatStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private var modelRefreshGeneration = 0
     // Drafts stay in the ViewModel instead of SavedState Bundle to avoid oversized
     // Activity state when a user is composing a large code prompt.
     private val draftsByChatId = mutableMapOf<String, String>()
@@ -393,27 +394,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshModels(provider: AiProvider, enteredApiKey: String) {
+        val requestGeneration = ++modelRefreshGeneration
         val key = enteredApiKey.trim().ifBlank { secrets.read(provider).orEmpty() }
         if (key.isBlank()) {
-            _state.value = _state.value.copy(modelListError = "Masukkan API Key ${provider.label} terlebih dahulu.")
+            _state.value = _state.value.copy(
+                isLoadingModels = false,
+                modelListError = "Masukkan API Key ${provider.label} terlebih dahulu."
+            )
             return
         }
         viewModelScope.launch {
             _state.value = _state.value.copy(isLoadingModels = true, modelListError = "")
             try {
                 val models = api.listModels(provider, key)
+                if (requestGeneration != modelRefreshGeneration) return@launch
+                val retainedModels = if (_state.value.availableModelsProvider == provider) {
+                    _state.value.availableModels
+                } else {
+                    provider.models
+                }
                 _state.value = _state.value.copy(
-                    availableModels = models,
+                    availableModels = models.ifEmpty { retainedModels.ifEmpty { provider.models } },
                     availableModelsProvider = provider,
                     isLoadingModels = false,
-                    modelListError = if (models.isEmpty()) "Provider tidak mengembalikan daftar model; gunakan ID model manual." else ""
+                    modelListError = if (models.isEmpty()) "Provider belum mengembalikan model chat yang cocok; daftar terakhir dipertahankan. ID model manual tetap tersedia." else ""
                 )
             } catch (e: Exception) {
+                if (requestGeneration != modelRefreshGeneration) return@launch
+                val retainedModels = if (
+                    _state.value.availableModelsProvider == provider && _state.value.availableModels.isNotEmpty()
+                ) _state.value.availableModels else provider.models
                 _state.value = _state.value.copy(
-                    availableModels = emptyList(),
+                    availableModels = retainedModels,
                     availableModelsProvider = provider,
                     isLoadingModels = false,
-                    modelListError = e.message ?: "Daftar model gagal dimuat."
+                    modelListError = e.message ?: "Daftar model gagal dimuat; daftar terakhir dipertahankan."
                 )
             }
         }
@@ -576,7 +591,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pendingAttachments = emptyList(),
             editingMessageId = "",
             isStreaming = true,
-            thinkingStatus = if (requestMode != ResponseMode.FAST) "Menganalisis konteks dan menyusun jawaban…" else "",
+            thinkingStatus = if (requestMode == ResponseMode.DEEP) "Berpikir…" else "Menjawab…",
             fallbackNotice = "",
             error = ""
         )
@@ -612,6 +627,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             var lastFailure: Exception? = null
             var fallbackBackoffAttempt = 0
             var completed = false
+            var successfulProvider: AiProvider? = null
+            var successfulModel = ""
 
             candidateLoop@ for ((index, candidate) in candidates.withIndex()) {
                 val (provider, model, key) = candidate
@@ -672,6 +689,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
 
                         completed = true
+                        successfulProvider = provider
+                        successfulModel = model
                         candidateFinished = true
                     } catch (e: Exception) {
                         lastFailure = e
@@ -719,6 +738,35 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 updateChatMessages(targetChatId, finalMessages)
 
+                var activatedFallbackTitle = ""
+                val routeProvider = successfulProvider
+                if (completed && routeProvider != null) {
+                    val routeChanged = routeProvider != primaryProvider || successfulModel != primaryModel
+                    val userSelectionUnchanged = _state.value.provider == primaryProvider &&
+                        _state.value.model == primaryModel
+                    if (routeChanged && userSelectionUnchanged) {
+                        // Persist the model that recovered this request as the new active model.
+                        // The next message starts there instead of repeating the known-failing route.
+                        local.setProvider(routeProvider)
+                        local.setModel(successfulModel)
+                        val retainedCatalog = if (_state.value.availableModelsProvider == routeProvider) {
+                            _state.value.availableModels
+                        } else {
+                            routeProvider.models
+                        }
+                        _state.value = _state.value.copy(
+                            provider = routeProvider,
+                            model = successfulModel,
+                            hasApiKey = secrets.has(routeProvider),
+                            availableModels = retainedCatalog,
+                            availableModelsProvider = routeProvider
+                        )
+                        activatedFallbackTitle = FallbackTarget.defaults.firstOrNull {
+                            it.provider == routeProvider && it.model == successfulModel
+                        }?.title ?: "${routeProvider.label} · $successfulModel"
+                    }
+                }
+
                 if (_state.value.currentChatId == targetChatId) {
                     val failureStatus = (lastFailure as? ProviderApiException)?.statusCode
                     val message = when {
@@ -740,7 +788,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(
                         isStreaming = false,
                         thinkingStatus = "",
-                        fallbackNotice = if (completed && attempted.size > 1) "Jawaban dilanjutkan oleh ${attempted.last()}." else _state.value.fallbackNotice,
+                        fallbackNotice = when {
+                            activatedFallbackTitle.isNotBlank() ->
+                                "Model aktif disimpan: $activatedFallbackTitle · pesan berikutnya langsung memakai model ini."
+                            completed && attempted.size > 1 ->
+                                "Jawaban dilanjutkan oleh ${attempted.last()}."
+                            else -> _state.value.fallbackNotice
+                        },
                         error = message
                     )
                 }

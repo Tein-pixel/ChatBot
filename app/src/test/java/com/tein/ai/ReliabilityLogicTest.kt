@@ -30,6 +30,42 @@ class ReliabilityLogicTest {
     }
 
     @Test
+    fun modelCatalogKeepsNormalIdsAndFiltersUnsafeMarketingVariants() {
+        assertTrue(isSafeModelCatalogEntry("deepseek/deepseek-v4.1-flash-1017"))
+        assertTrue(isSafeModelCatalogEntry("nvidia/nemotron-3.5-lightning:free"))
+        assertFalse(isSafeModelCatalogEntry("vendor/model-abliterated"))
+        assertFalse(isSafeModelCatalogEntry("vendor/model-uncensored"))
+    }
+
+    @Test
+    fun openRouterCatalogIncludesAllTextChatModelsRegardlessOfPrice() {
+        assertTrue(isOpenRouterTextChatModel(
+            "deepseek/deepseek-v4.1-flash-1017", listOf("text"), listOf("text")
+        ))
+        assertTrue(isOpenRouterTextChatModel(
+            "provider/new-free-model:free", listOf("text", "image"), listOf("text")
+        ))
+        assertFalse(isOpenRouterTextChatModel(
+            "provider/image-only", listOf("image"), listOf("text")
+        ))
+        assertFalse(isOpenRouterTextChatModel(
+            "provider/audio-output", listOf("text"), listOf("audio")
+        ))
+        assertFalse(isOpenRouterTextChatModel("", listOf("text"), listOf("text")))
+    }
+
+    @Test
+    fun openAiCatalogIncludesReasoningAndCodexChatFamilies() {
+        assertTrue(isOpenAiChatModelId("gpt-5"))
+        assertTrue(isOpenAiChatModelId("o3-mini"))
+        assertTrue(isOpenAiChatModelId("o4-mini"))
+        assertTrue(isOpenAiChatModelId("codex-mini"))
+        assertFalse(isOpenAiChatModelId("gpt-audio"))
+        assertFalse(isOpenAiChatModelId("text-embedding-3-large"))
+        assertFalse(isOpenAiChatModelId("dall-e-3"))
+    }
+
+    @Test
     fun geminiStopIsACompletedResponse() {
         assertTrue(StreamFinishReason.gemini("STOP").completed)
     }

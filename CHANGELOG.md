@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.3.5] — 2026-12-13
+
+**Status:** katalog model live dan persistensi model fallback  
+**versionCode:** 18  
+**Build:** otomatis melalui [GitHub Actions](https://github.com/Tein-pixel/ChatBot/actions)
+
+### Diperbaiki
+- Katalog OpenRouter kini menampilkan semua model live yang mendukung chat completions dengan input dan output teks, tidak lagi membatasi model berbayar ke empat ID.
+- Katalog Gemini menampilkan model yang tersedia pada API key dan mendukung `generateContent`, termasuk ID baru di luar daftar bawaan.
+- Katalog OpenAI mengenali keluarga GPT, O1/O3/O4, Codex, dan ChatGPT yang tersedia pada akun.
+- Dropdown model memiliki kolom pencarian agar katalog yang lebih besar tetap mudah digunakan.
+- Kegagalan refresh atau respons katalog kosong tidak lagi menghapus daftar model terakhir/bawaan.
+- Setelah Auto Fallback berhasil melalui model cadangan, model tersebut disimpan sebagai model aktif. Pesan berikutnya langsung memakai model yang berhasil dan tidak mengulang rute utama yang baru gagal.
+- Status streaming biasa berubah menjadi **Menjawab…**; mode berpikir aktif menampilkan **Berpikir…**.
+
+### Validasi
+- Ditambahkan unit test untuk penyaringan modalitas model OpenRouter dan keluarga model OpenAI.
+- ID model bawaan yang sudah ada dan 12 slot Auto Fallback tetap dipertahankan.
+- Workflow Android berjalan otomatis setelah push ke `main`; APK terverifikasi setelah Actions lulus.
+
 ## [3.3.4] — 2026-12-12
 
 **Status:** native Web Search integration  
@@ -217,6 +237,6 @@ Workflow Android APK berjalan otomatis pada setiap push ke `main`. Periksa run t
 
 ## Catatan versi dan cakupan
 
-- Versi aplikasi pada source saat ini adalah **3.3.3** dengan **versionCode 16**. Nomor build GitHub Actions tidak otomatis menaikkan `versionName`.
+- Versi aplikasi pada source saat ini adalah **3.3.5** dengan **versionCode 18**. Nomor build GitHub Actions tidak otomatis menaikkan `versionName`.
 - Daftar model dan status Free Tier dapat berubah mengikuti API, harga, kuota, dan kebijakan provider.
 - Changelog merangkum perubahan yang terlihat pada source, dokumentasi, dan riwayat commit repository. Fitur yang pernah dibahas tetapi belum ada dalam source tidak dicatat sebagai fitur yang sudah dirilis.
